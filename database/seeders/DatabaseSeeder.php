@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             CicloLectivoSeeder::class,
             SeccionSeeder::class,
+            AlumnoSeeder::class,           // ← Agregar alumnos primero
+            TutorSeeder::class,            // ← Tutores después (para asociar a alumnos)
             MateriaSeeder::class,
             SeccionMateriaSeeder::class,
             CalificacionSeeder::class,

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\CalificacionController;
 use App\Http\Controllers\BoletinController;
+use App\Http\Controllers\TutorAuthController;
 
 // Rutas públicas
 Route::get('/', function () {
@@ -54,6 +55,30 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/asistencia', [AsistenciaPersonalController::class, 'store'])->name('asistencia.store');
     Route::get('/asistencia/dashboard', [AsistenciaPersonalController::class, 'dashboard'])->name('asistencia.dashboard');
     Route::get('/asistencia/reporte/{personal}', [AsistenciaPersonalController::class, 'reportePorPersona'])->name('asistencia.reporte');
+
+    // ============================================
+// RUTAS DEL PORTAL DE FAMILIAS
+// ============================================
+
+Route::prefix('portal-familias')->group(function () {
+    // Rutas sin autenticación
+    Route::middleware('guest')->group(function () {
+        Route::get('/login', [TutorAuthController::class, 'loginForm'])->name('tutor.login');
+        Route::post('/login', [TutorAuthController::class, 'login'])->name('tutor.login.store');
+    });
+
+    // Rutas protegidas para tutores
+        Route::middleware('auth')->group(function () {
+            Route::get('/dashboard', [TutorAuthController::class, 'dashboard'])->name('portal.dashboard');
+            Route::post('/logout', [TutorAuthController::class, 'logout'])->name('tutor.logout');
+            
+            // Consulta de calificaciones del alumno
+            Route::get('/alumno/{alumno}/calificaciones', [TutorAuthController::class, 'calificacionesAlumno']);
+            
+            // Consulta de asistencias del alumno
+            Route::get('/alumno/{alumno}/asistencias', [TutorAuthController::class, 'asistenciasAlumno']);
+        });
+    });
 });
 
 // API Routes
