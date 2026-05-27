@@ -6,6 +6,8 @@ use App\Http\Controllers\AlumnoController;
 use App\Http\Controllers\AsistenciaPersonalController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use App\Http\Controllers\CalificacionController;
+use App\Http\Controllers\BoletinController;
 
 // Rutas públicas
 Route::get('/', function () {
@@ -35,6 +37,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Rutas de Alumnos
     Route::resource('alumnos', AlumnoController::class);
+
+    // Rutas de Calificaciones
+    Route::resource('calificaciones', CalificacionController::class);
+    Route::get('/calificaciones/alumno/{alumno}', [CalificacionController::class, 'porAlumno']);
+    Route::get('/calificaciones/promedio/{alumno}/{seccion}/{trimestre}', [CalificacionController::class, 'promedioAlumno']);
+
+    // Rutas de Boletines
+    Route::resource('boletines', BoletinController::class);
+    Route::get('/boletines/alumno/{alumno}', [BoletinController::class, 'porAlumno']);
+    Route::get('/boletines/seccion/{seccion}/{trimestre}', [BoletinController::class, 'porSeccion']);
 
     // Rutas de Asistencia
     Route::get('/asistencia', [AsistenciaPersonalController::class, 'index'])->name('asistencia.index');

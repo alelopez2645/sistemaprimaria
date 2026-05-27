@@ -14,6 +14,9 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             CicloLectivoSeeder::class,
             SeccionSeeder::class,
+            MateriaSeeder::class,
+            SeccionMateriaSeeder::class,
+            CalificacionSeeder::class,
         ]);
     }
 }
