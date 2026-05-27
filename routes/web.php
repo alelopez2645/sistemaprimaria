@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\AsistenciaPersonalController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -30,6 +31,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Rutas de Personal
     Route::resource('personal', PersonalController::class);
+
+    // Rutas de Asistencia
+    Route::get('/asistencia', [AsistenciaPersonalController::class, 'index'])->name('asistencia.index');
+    Route::get('/asistencia/crear', [AsistenciaPersonalController::class, 'create'])->name('asistencia.create');
+    Route::post('/asistencia', [AsistenciaPersonalController::class, 'store'])->name('asistencia.store');
+    Route::get('/asistencia/dashboard', [AsistenciaPersonalController::class, 'dashboard'])->name('asistencia.dashboard');
+    Route::get('/asistencia/reporte/{personal}', [AsistenciaPersonalController::class, 'reportePorPersona'])->name('asistencia.reporte');
 });
 
 // API Routes
