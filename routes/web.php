@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\AlumnoController;
 use App\Http\Controllers\AsistenciaPersonalController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -31,6 +32,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Rutas de Personal
     Route::resource('personal', PersonalController::class);
+
+    // Rutas de Alumnos
+    Route::resource('alumnos', AlumnoController::class);
 
     // Rutas de Asistencia
     Route::get('/asistencia', [AsistenciaPersonalController::class, 'index'])->name('asistencia.index');
