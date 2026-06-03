@@ -2,22 +2,25 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LicenciaPersonal extends Model
 {
+    use HasFactory;
+
     protected $table = 'licencias_personal';
 
     protected $fillable = [
         'personal_id', 'tipo', 'fecha_inicio', 'fecha_fin',
-        'motivo', 'adjunto_url', 'estado',
-        'solicitada_por', 'aprobada_por', 'motivo_rechazo'
+        'motivo', 'adjunto_url', 'adjunto_hash', 'estado',
+        'solicitada_por', 'aprobada_por', 'motivo_rechazo',
     ];
 
     protected $casts = [
         'fecha_inicio' => 'date',
-        'fecha_fin' => 'date',
+        'fecha_fin'    => 'date',
     ];
 
     public function personal(): BelongsTo

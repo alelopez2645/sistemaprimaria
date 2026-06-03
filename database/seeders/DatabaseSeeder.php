@@ -2,23 +2,20 @@
 
 namespace Database\Seeders;
 
+use App\Models\Role;
+use App\Models\User;
+use App\Models\CicloLectivo;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Ejecutar seeders en orden
         $this->call([
             RoleSeeder::class,
-            UserSeeder::class,
+            AdminUserSeeder::class,
             CicloLectivoSeeder::class,
-            SeccionSeeder::class,
-            AlumnoSeeder::class,           // ← Agregar alumnos primero
-            TutorSeeder::class,            // ← Tutores después (para asociar a alumnos)
-            MateriaSeeder::class,
-            SeccionMateriaSeeder::class,
-            CalificacionSeeder::class,
         ]);
     }
 }

@@ -14,13 +14,15 @@ class Alumno extends Model
     protected $fillable = [
         'user_id', 'legajo', 'nombre', 'apellido', 'dni',
         'fecha_nacimiento', 'genero', 'domicilio', 'telefono',
-        'datos_medicos', 'alergias', 'obra_social', 'activo'
+        'datos_medicos', 'alergias', 'obra_social', 'activo',
     ];
 
     protected $casts = [
         'fecha_nacimiento' => 'date',
-        'activo' => 'boolean',
+        'activo'           => 'boolean',
     ];
+
+    // ── Relaciones ────────────────────────────────────────────────────────────
 
     public function usuario(): BelongsTo
     {
@@ -37,5 +39,22 @@ class Alumno extends Model
     public function inscripciones(): HasMany
     {
         return $this->hasMany(Inscripcion::class, 'alumno_id');
+    }
+
+    /**
+     * CORRECCIÓN: relación faltante.
+     * TutorAuthController y CalificacionController la necesitan.
+     */
+    public function calificaciones(): HasMany
+    {
+        return $this->hasMany(Calificacion::class, 'alumno_id');
+    }
+
+    /**
+     * Asistencias del alumno (usadas en el portal de familias).
+     */
+    public function asistencias(): HasMany
+    {
+        return $this->hasMany(AsistenciaAlumno::class, 'alumno_id');
     }
 }

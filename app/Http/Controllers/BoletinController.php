@@ -2,33 +2,51 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Boletin;
 use App\Models\Alumno;
-use App\Models\Seccion;
 use App\Models\Calificacion;
+use App\Models\CicloLectivo;
+use App\Models\Seccion;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use Barryvdh\DomPDF\Facade\Pdf;
 
+/**
+ * BoletinController — VERSIÓN CORREGIDA
+ * ----------------------------------------
+ * Cambios respecto a la versión original:
+ *
+ *  1. `trimestre` reemplazado por `periodo` (bim1|bim2|bim3|bim4|final|if1|if2).
+ *  2. Umbral de aprobación obtenido de `configuracion_asistencia.umbral_aprobacion`
+ *     en lugar de hardcodear el 7.
+ *  3. Solo promedia calificaciones de escala numérica (ignora MB/B/R/I).
+ *  4. Pasa etiquetas de período al frontend.
+ */
 class BoletinController extends Controller
 {
     public function index()
     {
-        $boletines = Boletin::with('alumno', 'seccion')
-            ->orderBy('trimestre', 'desc')
-            ->orderBy('created_at', 'desc')
+        $boletines = Boletin::with('alumno', 'seccion.cicloLectivo')
+            ->orderByDesc('created_at')
             ->paginate(15);
 
         return Inertia::render('Boletines/Index', [
             'boletines' => $boletines,
+            'periodos'  => CicloLectivo::PERIODOS,
         ]);
     }
 
     public function create()
     {
-        $secciones = Seccion::with('cicloLectivo', 'inscripciones.alumno')->get();
+        $secciones = Seccion::with('cicloLectivo', 'inscripciones.alumno')
+            ->whereHas('cicloLectivo', fn($q) => $q->where('estado', 'activo'))
+            ->get();
 
         return Inertia::render('Boletines/Create', [
             'secciones' => $secciones,
+            'periodos'  => CicloLectivo::PERIODOS,
         ]);
     }
 
@@ -36,11 +54,14 @@ class BoletinController extends Controller
     {
         $validated = $request->validate([
             'seccion_id' => 'required|exists:secciones,id',
-            'trimestre' => 'required|in:1,2,3',
+            'periodo'    => ['required', 'string', 'in:' . implode(',', array_keys(CicloLectivo::PERIODOS))],
         ]);
 
-        // Obtener todos los alumnos inscritos en la sección
-        $inscripciones = Seccion::find($validated['seccion_id'])
+        // Umbral de aprobación configurable (default 7 si no está definido)
+        $umbralAprobacion = DB::table('configuracion_asistencia')
+            ->value('umbral_aprobacion') ?? 7.00;
+
+        $inscripciones   = Seccion::find($validated['seccion_id'])
             ->inscripciones()
             ->where('estado', 'activa')
             ->get();
@@ -50,47 +71,50 @@ class BoletinController extends Controller
         foreach ($inscripciones as $inscripcion) {
             $alumno = $inscripcion->alumno;
 
-            // Obtener calificaciones del alumno para este trimestre
+            // Solo considerar calificaciones numéricas para el promedio
             $calificaciones = Calificacion::where('alumno_id', $alumno->id)
                 ->where('seccion_id', $validated['seccion_id'])
-                ->where('trimestre', $validated['trimestre'])
+                ->where('periodo', $validated['periodo'])
+                ->where('escala', 'numerica')
+                ->whereNotNull('calificacion')
                 ->get();
 
             if ($calificaciones->count() > 0) {
                 $promedio = $calificaciones->avg('calificacion');
-                $aprobado = $promedio >= 7; // Aprobado si promedio >= 7
+                $aprobado = $promedio >= $umbralAprobacion;
 
                 Boletin::updateOrCreate(
                     [
-                        'alumno_id' => $alumno->id,
+                        'alumno_id'  => $alumno->id,
                         'seccion_id' => $validated['seccion_id'],
-                        'trimestre' => $validated['trimestre'],
+                        'periodo'    => $validated['periodo'],
                     ],
                     [
                         'promedio_general' => round($promedio, 2),
-                        'aprobado' => $aprobado,
+                        'aprobado'         => $aprobado,
                         'fecha_generacion' => now(),
                     ]
                 );
-
                 $boletinesCreados++;
             }
         }
 
-        return redirect('/boletines')->with('success', "Se generaron $boletinesCreados boletines exitosamente.");
+        return redirect('/boletines')
+            ->with('success', "Se generaron {$boletinesCreados} boletines exitosamente.");
     }
 
     public function show(Boletin $boletin)
     {
         $calificaciones = Calificacion::where('alumno_id', $boletin->alumno_id)
             ->where('seccion_id', $boletin->seccion_id)
-            ->where('trimestre', $boletin->trimestre)
+            ->where('periodo', $boletin->periodo)
             ->with('materia')
             ->get();
 
         return Inertia::render('Boletines/Show', [
-            'boletin' => $boletin->load('alumno', 'seccion.cicloLectivo'),
+            'boletin'        => $boletin->load('alumno', 'seccion.cicloLectivo'),
             'calificaciones' => $calificaciones,
+            'periodos'       => CicloLectivo::PERIODOS,
         ]);
     }
 
@@ -98,13 +122,14 @@ class BoletinController extends Controller
     {
         $calificaciones = Calificacion::where('alumno_id', $boletin->alumno_id)
             ->where('seccion_id', $boletin->seccion_id)
-            ->where('trimestre', $boletin->trimestre)
+            ->where('periodo', $boletin->periodo)
             ->with('materia')
             ->get();
 
         return Inertia::render('Boletines/Edit', [
-            'boletin' => $boletin->load('alumno', 'seccion'),
+            'boletin'        => $boletin->load('alumno', 'seccion'),
             'calificaciones' => $calificaciones,
+            'periodos'       => CicloLectivo::PERIODOS,
         ]);
     }
 
@@ -112,8 +137,8 @@ class BoletinController extends Controller
     {
         $validated = $request->validate([
             'observaciones_generales' => 'nullable|string',
-            'conducta' => 'nullable|in:excelente,muy_buena,buena,regular,deficiente',
-            'observaciones_conducta' => 'nullable|string',
+            'conducta'                => 'nullable|in:excelente,muy_buena,buena,regular,deficiente',
+            'observaciones_conducta'  => 'nullable|string',
         ]);
 
         $boletin->update($validated);
@@ -127,22 +152,47 @@ class BoletinController extends Controller
         return redirect('/boletines')->with('success', 'Boletín eliminado exitosamente.');
     }
 
-    // Obtener boletines de un alumno
+    /** Descargar boletín en PDF */
+    public function descargarPdf(Boletin $boletin)
+    {
+        $calificaciones = Calificacion::where('alumno_id', $boletin->alumno_id)
+            ->where('seccion_id', $boletin->seccion_id)
+            ->where('periodo', $boletin->periodo)
+            ->with('materia')
+            ->get();
+
+        $boletin->load('alumno.tutores', 'seccion.cicloLectivo');
+
+        $pdf = Pdf::loadView('pdf.boletin', [
+            'boletin'        => $boletin,
+            'calificaciones' => $calificaciones,
+            'label_periodo'  => CicloLectivo::labelPeriodo($boletin->periodo),
+        ])->setPaper('a4');
+
+        $nombre = "boletin_{$boletin->alumno->legajo}_{$boletin->periodo}.pdf";
+
+        Auditoria::registrar('boletines', 'descargar_pdf', $boletin->id, null, [
+            'alumno_id' => $boletin->alumno_id,
+            'periodo'   => $boletin->periodo,
+        ]);
+
+        return $pdf->download($nombre);
+    }
+
     public function porAlumno(Alumno $alumno)
     {
         $boletines = Boletin::where('alumno_id', $alumno->id)
             ->with('seccion.cicloLectivo')
-            ->orderBy('trimestre', 'desc')
+            ->orderByDesc('created_at')
             ->get();
 
         return response()->json($boletines);
     }
 
-    // Obtener boletines por sección y trimestre
-    public function porSeccion($seccionId, $trimestre)
+    public function porSeccion(int $seccionId, string $periodo)
     {
         $boletines = Boletin::where('seccion_id', $seccionId)
-            ->where('trimestre', $trimestre)
+            ->where('periodo', $periodo)
             ->with('alumno')
             ->orderBy('alumno_id')
             ->get();

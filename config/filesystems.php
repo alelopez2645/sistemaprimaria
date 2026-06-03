@@ -30,14 +30,29 @@ return [
 
     'disks' => [
 
+        // ── Disco Local (privado, NO accesible vía web) ─────────────────────
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => storage_path('app'),
+            'url' => env('APP_URL').'/storage',
+            'visibility' => 'private',
             'serve' => true,
             'throw' => false,
             'report' => false,
         ],
 
+        // ── Disco Privado (para archivos cifrados) ──────────────────────────
+        // Usado para: documentos, licencias, backups cifrados
+        // NO es accesible vía web directamente
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        // ── Disco Público (para archivos compartibles) ──────────────────────
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
@@ -47,6 +62,7 @@ return [
             'report' => false,
         ],
 
+        // ── Amazon S3 (Producción - Opcional) ───────────────────────────────
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

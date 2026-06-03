@@ -11,16 +11,25 @@ class Boletin extends Model
     protected $table = 'boletines';
 
     protected $fillable = [
-        'alumno_id', 'seccion_id', 'trimestre', 'promedio_general',
-        'observaciones_generales', 'conducta', 'observaciones_conducta',
-        'aprobado', 'pdf_url', 'fecha_generacion'
+        'alumno_id',
+        'seccion_id',
+        'periodo',               // bim1|bim2|bim3|bim4|final|if1|if2
+        'promedio_general',
+        'observaciones_generales',
+        'conducta',
+        'observaciones_conducta',
+        'aprobado',
+        'pdf_url',
+        'fecha_generacion',
     ];
 
     protected $casts = [
         'promedio_general' => 'decimal:2',
-        'aprobado' => 'boolean',
+        'aprobado'         => 'boolean',
         'fecha_generacion' => 'datetime',
     ];
+
+    // ── Relaciones ────────────────────────────────────────────────────────────
 
     public function alumno(): BelongsTo
     {
@@ -36,6 +45,14 @@ class Boletin extends Model
     {
         return $this->hasMany(Calificacion::class, 'alumno_id', 'alumno_id')
             ->where('seccion_id', $this->seccion_id)
-            ->where('trimestre', $this->trimestre);
+            ->where('periodo', $this->periodo);
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Etiqueta legible del período */
+    public function getLabelPeriodoAttribute(): string
+    {
+        return CicloLectivo::labelPeriodo($this->periodo);
     }
 }

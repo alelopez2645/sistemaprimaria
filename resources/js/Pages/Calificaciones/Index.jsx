@@ -1,220 +1,239 @@
+import { useState } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 
-export default function Index() {
-    const { calificaciones } = usePage().props;
+const ESCALA_COLOR = {
+    numerica:   { bg: '#eff6ff', color: '#1d4ed8', label: 'NUM' },
+    conceptual: { bg: '#f0fdf4', color: '#16a34a', label: 'CONC' },
+};
+
+export default function CalificacionesIndex() {
+    const { calificaciones, periodos } = usePage().props;
+    const [filtroPeriodo, setFiltroPeriodo] = useState('');
+    const flash = usePage().props.flash || {};
+
+    const items = calificaciones?.data ?? [];
+
+    const filtrados = filtroPeriodo
+        ? items.filter(c => c.periodo === filtroPeriodo)
+        : items;
 
     const handleDelete = (id) => {
-        if (confirm('¿Estás seguro de que deseas eliminar esta calificación?')) {
+        if (confirm('¿Eliminar esta calificación? Esta acción quedará registrada en auditoría.')) {
             router.delete(`/calificaciones/${id}`);
         }
     };
 
-    const obtenerColor = (calificacion) => {
-        if (calificacion >= 9) return '#10b981';
-        if (calificacion >= 8) return '#3b82f6';
-        if (calificacion >= 7) return '#f59e0b';
-        if (calificacion >= 6) return '#ef4444';
-        return '#7f1d1d';
+    const colorNota = (valor) => {
+        if (valor === null || valor === undefined) return '#94a3b8';
+        const n = parseFloat(valor);
+        if (n >= 9)  return '#16a34a';
+        if (n >= 7)  return '#3b82f6';
+        if (n >= 4)  return '#f59e0b';
+        return '#dc2626';
     };
 
     return (
-        <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb' }}>
+        <div style={{ minHeight: '100vh', background: '#f8fafc', fontFamily: "'Segoe UI', sans-serif" }}>
             {/* Header */}
             <header style={{
-                backgroundColor: '#1f2937',
+                background: 'linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%)',
                 color: 'white',
-                padding: '1.5rem',
+                padding: '1.5rem 2rem',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
             }}>
                 <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>
-                        🎓 Gestión Escolar
-                    </h1>
-                    <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.875rem', opacity: 0.9 }}>
+                    <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>🎓 Gestión Escolar</h1>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem', opacity: 0.85 }}>
                         Calificaciones
                     </p>
                 </div>
-                <button
-                    onClick={() => router.post('/logout')}
-                    style={{
-                        backgroundColor: '#ef4444',
-                        color: 'white',
-                        padding: '0.5rem 1rem',
-                        borderRadius: '0.375rem',
-                        border: 'none',
-                        cursor: 'pointer',
-                    }}
-                >
-                    Cerrar sesión
-                </button>
-            </header>
-
-            {/* Navigation */}
-            <nav style={{
-                backgroundColor: '#f3f4f6',
-                padding: '1rem',
-                borderBottom: '1px solid #e5e7eb',
-            }}>
-                <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '2rem' }}>
-                    <Link href="/alumnos" style={{ color: '#3b82f6', textDecoration: 'none' }}>
-                        📚 Alumnos
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    <Link href="/dashboard" style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.875rem', textDecoration: 'none' }}>
+                        Dashboard
                     </Link>
-                    <Link href="/calificaciones" style={{ color: '#1f2937', textDecoration: 'none', fontWeight: '600' }}>
-                        📊 Calificaciones
-                    </Link>
-                    <Link href="/boletines" style={{ color: '#3b82f6', textDecoration: 'none' }}>
-                        📄 Boletines
-                    </Link>
-                </div>
-            </nav>
-
-            {/* Main Content */}
-            <main style={{ maxWidth: '1400px', margin: '0 auto', padding: '2rem' }}>
-                <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '2rem',
-                }}>
-                    <h2 style={{ fontSize: '1.875rem', fontWeight: 'bold', margin: 0, color: '#1f2937' }}>
-                        Registro de Calificaciones
-                    </h2>
                     <Link
                         href="/calificaciones/create"
                         style={{
-                            backgroundColor: '#3b82f6',
-                            color: 'white',
-                            padding: '0.5rem 1rem',
-                            borderRadius: '0.375rem',
-                            textDecoration: 'none',
-                            fontWeight: '500',
+                            background: 'white', color: '#1e3a5f',
+                            padding: '0.5rem 1.25rem', borderRadius: '0.5rem',
+                            fontWeight: 600, textDecoration: 'none', fontSize: '0.875rem',
                         }}
                     >
-                        + Agregar Calificación
+                        + Registrar
                     </Link>
+                    <button
+                        onClick={() => router.post('/logout')}
+                        style={{ background: '#ef4444', color: 'white', padding: '0.5rem 1rem', borderRadius: '0.375rem', border: 'none', cursor: 'pointer', fontSize: '0.875rem' }}
+                    >
+                        Salir
+                    </button>
+                </div>
+            </header>
+
+            <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1.5rem' }}>
+                {flash.success && (
+                    <div style={{ background: '#dcfce7', color: '#166534', padding: '0.75rem 1rem', borderRadius: '0.5rem', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+                        ✅ {flash.success}
+                    </div>
+                )}
+
+                {/* Filtro por período */}
+                <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 500 }}>Filtrar por período:</span>
+                    <button
+                        onClick={() => setFiltroPeriodo('')}
+                        style={chipStyle(filtroPeriodo === '')}
+                    >
+                        Todos
+                    </button>
+                    {periodos && Object.entries(periodos).map(([key, label]) => (
+                        <button
+                            key={key}
+                            onClick={() => setFiltroPeriodo(key)}
+                            style={chipStyle(filtroPeriodo === key)}
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
 
                 {/* Tabla */}
-                <div style={{
-                    backgroundColor: 'white',
-                    borderRadius: '0.5rem',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
-                    overflow: 'hidden',
-                }}>
-                    <table style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                    }}>
+                <div style={{ background: 'white', borderRadius: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
-                            <tr style={{ backgroundColor: '#f3f4f6', borderBottom: '1px solid #e5e7eb' }}>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Alumno
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Materia
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Sección
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'center', fontWeight: '600', color: '#374151' }}>
-                                    Trimestre
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'center', fontWeight: '600', color: '#374151' }}>
-                                    Calificación
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'center', fontWeight: '600', color: '#374151' }}>
-                                    Acciones
-                                </th>
+                            <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #e2e8f0' }}>
+                                {['Alumno', 'Materia', 'Sección', 'Período', 'Escala', 'Calificación', 'Acciones'].map(h => (
+                                    <th key={h} style={{
+                                        padding: '0.75rem 1rem', textAlign: 'left',
+                                        fontSize: '0.75rem', fontWeight: 700,
+                                        color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em',
+                                    }}>{h}</th>
+                                ))}
                             </tr>
                         </thead>
                         <tbody>
-                            {calificaciones.data.map((cal) => (
-                                <tr
-                                    key={cal.id}
-                                    style={{ borderBottom: '1px solid #e5e7eb' }}
-                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
-                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                                >
-                                    <td style={{ padding: '1rem', color: '#374151', fontWeight: '500' }}>
-                                        {cal.alumno.nombre} {cal.alumno.apellido}
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151' }}>
-                                        {cal.materia.nombre}
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151' }}>
-                                        Grado {cal.seccion.grado} - Div. {cal.seccion.division.toUpperCase()}
-                                    </td>
-                                    <td style={{ padding: '1rem', textAlign: 'center', color: '#374151' }}>
-                                        Trimestre {cal.trimestre}
-                                    </td>
-                                    <td style={{ padding: '1rem', textAlign: 'center' }}>
-                                        <span style={{
-                                            backgroundColor: obtenerColor(cal.calificacion),
-                                            color: 'white',
-                                            padding: '0.5rem 1rem',
-                                            borderRadius: '0.375rem',
-                                            fontWeight: 'bold',
-                                            fontSize: '1rem',
-                                        }}>
-                                            {cal.calificacion.toFixed(1)}
-                                        </span>
-                                    </td>
-                                    <td style={{ padding: '1rem', textAlign: 'center' }}>
-                                        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-                                            <Link
-                                                href={`/calificaciones/${cal.id}/edit`}
-                                                style={{
-                                                    backgroundColor: '#10b981',
-                                                    color: 'white',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    textDecoration: 'none',
-                                                    fontSize: '0.875rem',
-                                                }}
-                                            >
-                                                Editar
-                                            </Link>
-                                            <button
-                                                onClick={() => handleDelete(cal.id)}
-                                                style={{
-                                                    backgroundColor: '#ef4444',
-                                                    color: 'white',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    border: 'none',
-                                                    cursor: 'pointer',
-                                                    fontSize: '0.875rem',
-                                                }}
-                                            >
-                                                Eliminar
-                                            </button>
-                                        </div>
+                            {filtrados.length === 0 ? (
+                                <tr>
+                                    <td colSpan={7} style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
+                                        No hay calificaciones registradas.
                                     </td>
                                 </tr>
-                            ))}
+                            ) : (
+                                filtrados.map((cal, i) => (
+                                    <tr key={cal.id} style={{ borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa' }}>
+                                        <td style={td}>
+                                            <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>
+                                                {cal.alumno?.apellido}, {cal.alumno?.nombre}
+                                            </div>
+                                            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{cal.alumno?.legajo}</div>
+                                        </td>
+                                        <td style={td}>
+                                            <span style={{ fontSize: '0.875rem', color: '#374151' }}>
+                                                {cal.materia?.nombre ?? '—'}
+                                            </span>
+                                        </td>
+                                        <td style={td}>
+                                            <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>
+                                                {cal.seccion
+                                                    ? `${cal.seccion.grado}° ${cal.seccion.division}`
+                                                    : '—'}
+                                            </span>
+                                        </td>
+                                        <td style={td}>
+                                            <span style={{
+                                                background: '#eff6ff', color: '#1d4ed8',
+                                                padding: '0.2rem 0.625rem', borderRadius: '9999px',
+                                                fontSize: '0.75rem', fontWeight: 600,
+                                            }}>
+                                                {periodos?.[cal.periodo] ?? cal.periodo}
+                                            </span>
+                                        </td>
+                                        <td style={td}>
+                                            {(() => {
+                                                const e = ESCALA_COLOR[cal.escala] ?? ESCALA_COLOR.numerica;
+                                                return (
+                                                    <span style={{
+                                                        background: e.bg, color: e.color,
+                                                        padding: '0.2rem 0.5rem', borderRadius: '4px',
+                                                        fontSize: '0.7rem', fontWeight: 700,
+                                                    }}>{e.label}</span>
+                                                );
+                                            })()}
+                                        </td>
+                                        <td style={td}>
+                                            {cal.escala === 'conceptual' ? (
+                                                <span style={{ fontSize: '1.125rem', fontWeight: 700, color: '#1d4ed8' }}>
+                                                    {cal.calificacion_conceptual ?? '—'}
+                                                </span>
+                                            ) : (
+                                                <span style={{ fontSize: '1.125rem', fontWeight: 700, color: colorNota(cal.calificacion) }}>
+                                                    {cal.calificacion != null ? parseFloat(cal.calificacion).toFixed(2) : '—'}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td style={td}>
+                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                <Link
+                                                    href={`/calificaciones/${cal.id}/edit`}
+                                                    style={{ color: '#2563eb', fontSize: '0.8rem', textDecoration: 'none', fontWeight: 500 }}
+                                                >
+                                                    Editar
+                                                </Link>
+                                                <button
+                                                    onClick={() => handleDelete(cal.id)}
+                                                    style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 500, padding: 0 }}
+                                                >
+                                                    Eliminar
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
-
-                    {calificaciones.data.length === 0 && (
-                        <div style={{
-                            padding: '2rem',
-                            textAlign: 'center',
-                            color: '#6b7280',
-                        }}>
-                            <p>No hay calificaciones registradas. <Link href="/calificaciones/create">Agregar una</Link></p>
-                        </div>
-                    )}
                 </div>
 
                 {/* Paginación */}
-                {calificaciones.links && (
-                    <div style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.875rem', color: '#6b7280' }}>
-                        {calificaciones.to} de {calificaciones.total} registros
+                {calificaciones?.links && (
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                        {calificaciones.links.map((link, i) => (
+                            <button
+                                key={i}
+                                disabled={!link.url}
+                                onClick={() => link.url && router.visit(link.url)}
+                                dangerouslySetInnerHTML={{ __html: link.label }}
+                                style={{
+                                    padding: '0.375rem 0.75rem',
+                                    borderRadius: '0.375rem',
+                                    border: '1px solid #e2e8f0',
+                                    background: link.active ? '#2563eb' : 'white',
+                                    color: link.active ? 'white' : '#64748b',
+                                    cursor: link.url ? 'pointer' : 'not-allowed',
+                                    fontSize: '0.8125rem',
+                                    opacity: link.url ? 1 : 0.4,
+                                }}
+                            />
+                        ))}
                     </div>
                 )}
             </main>
         </div>
     );
 }
+
+const td = { padding: '0.875rem 1rem', verticalAlign: 'middle' };
+
+const chipStyle = (active) => ({
+    padding: '0.3125rem 0.875rem',
+    borderRadius: '9999px',
+    border: active ? '2px solid #2563eb' : '1px solid #e2e8f0',
+    background: active ? '#eff6ff' : 'white',
+    color: active ? '#1d4ed8' : '#64748b',
+    cursor: 'pointer',
+    fontSize: '0.8125rem',
+    fontWeight: active ? 600 : 400,
+    transition: 'all 0.15s',
+});

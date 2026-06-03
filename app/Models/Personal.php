@@ -2,19 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Personal extends Model
 {
+    use HasFactory;
+
     protected $table = 'personal';
-    
+
     protected $fillable = [
         'user_id', 'legajo', 'nombre', 'apellido', 'dni',
         'tipo', 'cargo', 'titulo', 'fecha_ingreso',
         'situacion_revista', 'domicilio', 'telefono',
-        'email_personal', 'datos_medicos'
+        'email_personal', 'datos_medicos',
     ];
 
     protected $casts = [

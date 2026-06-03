@@ -2,20 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StorePersonalRequest;
+use App\Http\Requests\UpdatePersonalRequest;
+use App\Mail\BienvenidaMail;
+use App\Models\Auditoria;
 use App\Models\Personal;
-use App\Models\User;
 use App\Models\Role;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
+use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
 
 class PersonalController extends Controller
 {
     public function index()
     {
+        $this->authorize('viewAny', Personal::class);
+
         $personal = Personal::with('usuario.role')
             ->orderBy('apellido')
-            ->paginate(10);
+            ->paginate(15);
 
         return Inertia::render('Personal/Index', [
             'personal' => $personal,
@@ -24,56 +31,59 @@ class PersonalController extends Controller
 
     public function create()
     {
-        $roles = Role::whereIn('nombre', ['DOCENTE', 'ADMIN_TI'])
-            ->get();
+        $this->authorize('create', Personal::class);
+
+        $roles = Role::whereIn('nombre', ['DOCENTE', 'SECRETARIO', 'DIRECTOR', 'ADMIN_TI'])->get();
 
         return Inertia::render('Personal/Create', [
             'roles' => $roles,
         ]);
     }
 
-    public function store(Request $request)
+    public function store(StorePersonalRequest $request)
     {
-        $validated = $request->validate([
-            'nombre' => 'required|string|max:255',
-            'apellido' => 'required|string|max:255',
-            'dni' => 'required|string|unique:personal',
-            'email' => 'required|email|unique:users',
-            'tipo' => 'required|in:docente,no_docente',
-            'cargo' => 'required_if:tipo,no_docente|nullable|string',
-            'titulo' => 'required_if:tipo,docente|nullable|string',
-            'fecha_ingreso' => 'required|date',
-            'role_id' => 'required|exists:roles,id',
-        ]);
+        $this->authorize('create', Personal::class);
 
-        // Crear usuario
+        $validated = $request->validated();
+
+        $passwordTemporal = Str::random(12);
+
         $user = User::create([
-            'name' => $validated['nombre'] . ' ' . $validated['apellido'],
-            'email' => $validated['email'],
-            'password' => Hash::make('password123'), // Contraseña temporal
-            'role_id' => $validated['role_id'],
-            'activo' => true,
+            'name'     => $validated['nombre'] . ' ' . $validated['apellido'],
+            'email'    => $validated['email'],
+            'password' => Hash::make($passwordTemporal),
+            'role_id'  => $validated['role_id'],
+            'activo'   => true,
         ]);
 
-        // Crear personal
-        Personal::create([
-            'user_id' => $user->id,
-            'legajo' => $this->generarLegajo(),
-            'nombre' => $validated['nombre'],
-            'apellido' => $validated['apellido'],
-            'dni' => $validated['dni'],
-            'tipo' => $validated['tipo'],
-            'cargo' => $validated['cargo'] ?? null,
-            'titulo' => $validated['titulo'] ?? null,
-            'fecha_ingreso' => $validated['fecha_ingreso'],
+        $personal = Personal::create([
+            'user_id'           => $user->id,
+            'legajo'            => $this->generarLegajo(),
+            'nombre'            => $validated['nombre'],
+            'apellido'          => $validated['apellido'],
+            'dni'               => $validated['dni'],
+            'tipo'              => $validated['tipo'],
+            'cargo'             => $validated['cargo'] ?? null,
+            'titulo'            => $validated['titulo'] ?? null,
+            'fecha_ingreso'     => $validated['fecha_ingreso'],
+            'domicilio'         => $validated['domicilio'] ?? null,
+            'telefono'          => $validated['telefono'] ?? null,
+            'datos_medicos'     => $validated['datos_medicos'] ?? null,
             'situacion_revista' => 'activo',
         ]);
 
-        return redirect('/personal')->with('success', 'Personal creado exitosamente.');
+        Auditoria::registrar('personal', 'crear', $personal->id, null, $personal->toArray());
+
+        Mail::to($user->email)->queue(new BienvenidaMail($user, $passwordTemporal));
+
+        return redirect()->route('personal.index')
+            ->with('success', "Personal {$personal->legajo} creado. Email con credenciales enviado.");
     }
 
     public function show(Personal $personal)
     {
+        $this->authorize('view', $personal);
+
         return Inertia::render('Personal/Show', [
             'personal' => $personal->load('usuario.role', 'asistencias', 'licencias'),
         ]);
@@ -81,58 +91,63 @@ class PersonalController extends Controller
 
     public function edit(Personal $personal)
     {
-        $roles = Role::whereIn('nombre', ['DOCENTE', 'ADMIN_TI'])
-            ->get();
+        $this->authorize('update', $personal);
+
+        $roles = Role::whereIn('nombre', ['DOCENTE', 'SECRETARIO', 'DIRECTOR', 'ADMIN_TI'])->get();
 
         return Inertia::render('Personal/Edit', [
             'personal' => $personal->load('usuario'),
-            'roles' => $roles,
+            'roles'    => $roles,
         ]);
     }
 
-    public function update(Request $request, Personal $personal)
+    public function update(UpdatePersonalRequest $request, Personal $personal)
     {
-        $validated = $request->validate([
-            'nombre' => 'required|string|max:255',
-            'apellido' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $personal->user_id,
-            'cargo' => 'nullable|string',
-            'titulo' => 'nullable|string',
-            'situacion_revista' => 'required|in:activo,licencia,jubilado',
-            'role_id' => 'required|exists:roles,id',
-        ]);
+        $this->authorize('update', $personal);
 
-        // Actualizar usuario
+        $validated = $request->validated();
+        $anterior  = $personal->toArray();
+
         $personal->usuario->update([
-            'name' => $validated['nombre'] . ' ' . $validated['apellido'],
-            'email' => $validated['email'],
+            'name'    => $validated['nombre'] . ' ' . $validated['apellido'],
+            'email'   => $validated['email'],
             'role_id' => $validated['role_id'],
         ]);
 
-        // Actualizar personal
         $personal->update([
-            'nombre' => $validated['nombre'],
-            'apellido' => $validated['apellido'],
-            'cargo' => $validated['cargo'],
-            'titulo' => $validated['titulo'],
+            'nombre'            => $validated['nombre'],
+            'apellido'          => $validated['apellido'],
+            'cargo'             => $validated['cargo'] ?? null,
+            'titulo'            => $validated['titulo'] ?? null,
             'situacion_revista' => $validated['situacion_revista'],
+            'domicilio'         => $validated['domicilio'] ?? null,
+            'telefono'          => $validated['telefono'] ?? null,
+            'datos_medicos'     => $validated['datos_medicos'] ?? null,
         ]);
 
-        return redirect('/personal')->with('success', 'Personal actualizado exitosamente.');
+        Auditoria::registrar('personal', 'editar', $personal->id, $anterior, $personal->fresh()->toArray());
+
+        return redirect()->route('personal.index')
+            ->with('success', 'Personal actualizado exitosamente.');
     }
 
     public function destroy(Personal $personal)
     {
-        $personal->usuario->delete();
-        $personal->delete();
+        $this->authorize('delete', $personal);
 
-        return redirect('/personal')->with('success', 'Personal eliminado exitosamente.');
+        Auditoria::registrar('personal', 'desactivar', $personal->id, $personal->toArray(), null);
+
+        $personal->usuario->update(['activo' => false]);
+        $personal->update(['situacion_revista' => 'jubilado']);
+
+        return redirect()->route('personal.index')
+            ->with('success', 'Personal desactivado del sistema.');
     }
 
-    private function generarLegajo()
+    private function generarLegajo(): string
     {
-        $ultimoLegajo = Personal::max('legajo');
-        $numero = $ultimoLegajo ? (int)substr($ultimoLegajo, 4) + 1 : 1;
+        $ultimo = Personal::max('legajo');
+        $numero = $ultimo ? ((int) substr($ultimo, 3)) + 1 : 1;
         return 'LEG' . str_pad($numero, 6, '0', STR_PAD_LEFT);
     }
 }

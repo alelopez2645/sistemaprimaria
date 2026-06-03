@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Models\AsistenciaAlumno;
+use App\Models\Auditoria;
 use App\Models\Tutor;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 
 class TutorAuthController extends Controller
 {
@@ -17,39 +18,61 @@ class TutorAuthController extends Controller
 
     public function login(Request $request)
     {
-        $validated = $request->validate([
-            'email' => 'required|email',
+        $request->validate([
+            'email'    => 'required|email',
             'password' => 'required|min:6',
         ]);
 
-        if (Auth::attempt(['email' => $validated['email'], 'password' => $validated['password']], true)) {
-            $user = Auth::user();
-
-            // Verificar que el usuario sea tutor
-            if ($user->role->nombre !== 'TUTOR') {
-                Auth::logout();
-                return back()->withErrors(['email' => 'El email ingresado no corresponde a un tutor.']);
-            }
-
-            return redirect('/portal-familias/dashboard');
+        if (! Auth::attempt($request->only('email', 'password'), true)) {
+            return back()->withErrors(['email' => 'Las credenciales no son válidas.']);
         }
 
-        return back()->withErrors(['email' => 'Las credenciales no son válidas.']);
+        $user = Auth::user()->load('role');
+
+        // Solo tutores pueden acceder al portal de familias
+        if ($user->role->nombre !== 'TUTOR') {
+            Auth::logout();
+            return back()->withErrors(['email' => 'Este acceso es exclusivo para tutores/familias.']);
+        }
+
+        if (! $user->activo) {
+            Auth::logout();
+            return back()->withErrors(['email' => 'Tu cuenta está desactivada. Contactá a la secretaría.']);
+        }
+
+        $request->session()->regenerate();
+        Auditoria::registrar('portal_familias', 'login_tutor', $user->id);
+
+        return redirect()->route('portal.dashboard');
     }
 
-    public function logout()
+    public function logout(Request $request)
     {
+        Auditoria::registrar('portal_familias', 'logout_tutor', auth()->id());
+
         Auth::logout();
-        return redirect('/portal-familias/login');
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('portal.login');
     }
 
     public function dashboard()
     {
-        $tutor = auth()->user()->tutor;
+        $user = auth()->user()->load('role');
 
-        if (!$tutor) {
+        // Verificar que el usuario logueado sigue siendo tutor
+        if ($user->role->nombre !== 'TUTOR') {
             Auth::logout();
-            return redirect('/portal-familias/login');
+            return redirect()->route('portal.login');
+        }
+
+        $tutor = $user->tutor;
+
+        if (! $tutor) {
+            Auth::logout();
+            return redirect()->route('portal.login')
+                ->withErrors(['email' => 'No se encontró el perfil de tutor. Contactá a la secretaría.']);
         }
 
         return Inertia::render('Portal/Dashboard', [
@@ -57,14 +80,16 @@ class TutorAuthController extends Controller
         ]);
     }
 
-    // Obtener calificaciones de un alumno del tutor
+    /**
+     * Calificaciones de un alumno del tutor, agrupadas por trimestre.
+     */
     public function calificacionesAlumno($alumnoId)
     {
-        $tutor = auth()->user()->tutor;
+        $tutor  = auth()->user()->tutor;
         $alumno = $tutor->alumnos()->find($alumnoId);
 
-        if (!$alumno) {
-            abort(403, 'No tienes permiso para ver este alumno');
+        if (! $alumno) {
+            abort(403, 'No tenés permiso para ver este alumno.');
         }
 
         $calificaciones = $alumno->calificaciones()
@@ -73,42 +98,98 @@ class TutorAuthController extends Controller
             ->get()
             ->groupBy('trimestre');
 
-        return response()->json([
-            'alumno' => $alumno,
+        // Calcular promedio general
+        $promedioGeneral = $alumno->calificaciones()->avg('nota');
+
+        return Inertia::render('Portal/Calificaciones', [
+            'alumno'         => $alumno,
             'calificaciones' => $calificaciones,
+            'promedioGeneral'=> $promedioGeneral ? round($promedioGeneral, 2) : null,
         ]);
     }
 
-    // Obtener asistencias de un alumno del tutor
+    /**
+     * Asistencias de un alumno del tutor.
+     *
+     * CORRECCIÓN: implementación completa. Antes devolvía [] con un comentario
+     * "Por ahora". Ahora consulta asistencia_alumnos, calcula estadísticas y
+     * devuelve alertas si el alumno superó el umbral de inasistencias.
+     */
     public function asistenciasAlumno($alumnoId)
     {
-        $tutor = auth()->user()->tutor;
+        $tutor  = auth()->user()->tutor;
         $alumno = $tutor->alumnos()->find($alumnoId);
 
-        if (!$alumno) {
-            abort(403, 'No tienes permiso para ver este alumno');
+        if (! $alumno) {
+            abort(403, 'No tenés permiso para ver este alumno.');
         }
 
+        // Inscripción activa para filtrar las asistencias del ciclo en curso
         $inscripcion = $alumno->inscripciones()
             ->where('estado', 'activa')
             ->with('seccion.cicloLectivo')
             ->first();
 
-        if (!$inscripcion) {
-            return response()->json([
-                'alumno' => $alumno,
+        if (! $inscripcion) {
+            return Inertia::render('Portal/Asistencias', [
+                'alumno'      => $alumno,
                 'asistencias' => [],
+                'estadisticas'=> null,
+                'alerta'      => null,
             ]);
         }
 
-        // Obtener asistencias del alumno desde la tabla asistencia_personal
-        // Nota: Esto asume que existe una relación entre alumnos y asistencias
-        // Por ahora devolvemos un array vacío
-        $asistencias = [];
+        // Asistencias del ciclo lectivo activo
+        $asistencias = AsistenciaAlumno::where('alumno_id', $alumnoId)
+            ->where('seccion_id', $inscripcion->seccion_id)
+            ->orderBy('fecha', 'desc')
+            ->get();
 
-        return response()->json([
-            'alumno' => $alumno,
+        // ── Estadísticas ─────────────────────────────────────────────────────
+        $total          = $asistencias->count();
+        $presentes      = $asistencias->where('estado', 'presente')->count();
+        $ausentes       = $asistencias->where('estado', 'ausente')->count();
+        $justificadas   = $asistencias->where('estado', 'ausente_justificado')->count();
+        $tardanzas      = $asistencias->where('estado', 'tardanza')->count();
+
+        $porcentajeInasistencias = $total > 0
+            ? round(($ausentes / $total) * 100, 2)
+            : 0;
+
+        // Umbral de alerta desde configuración (con fallback seguro)
+        $config = \DB::table('configuracion_asistencia')->first();
+        $umbralAlerta   = $config->umbral_porcentaje ?? 10;
+        $umbralCritico  = $config->umbral_critico    ?? 20;
+
+        // Nivel de alerta para el tutor
+        $alerta = null;
+        if ($porcentajeInasistencias >= $umbralCritico) {
+            $alerta = [
+                'nivel'   => 'critico',
+                'mensaje' => "⚠ Tu hijo/a acumula {$porcentajeInasistencias}% de inasistencias. "
+                           . "Comunicate con la secretaría a la brevedad.",
+            ];
+        } elseif ($porcentajeInasistencias >= $umbralAlerta) {
+            $alerta = [
+                'nivel'   => 'advertencia',
+                'mensaje' => "Tu hijo/a superó el {$umbralAlerta}% de inasistencias "
+                           . "({$porcentajeInasistencias}%). Tené en cuenta el reglamento escolar.",
+            ];
+        }
+
+        return Inertia::render('Portal/Asistencias', [
+            'alumno'      => $alumno,
+            'inscripcion' => $inscripcion,
             'asistencias' => $asistencias,
+            'estadisticas'=> [
+                'total'                  => $total,
+                'presentes'              => $presentes,
+                'ausentes'               => $ausentes,
+                'justificadas'           => $justificadas,
+                'tardanzas'              => $tardanzas,
+                'porcentajeInasistencias'=> $porcentajeInasistencias,
+            ],
+            'alerta' => $alerta,
         ]);
     }
 }

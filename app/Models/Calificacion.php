@@ -10,14 +10,24 @@ class Calificacion extends Model
     protected $table = 'calificaciones';
 
     protected $fillable = [
-        'alumno_id', 'materia_id', 'seccion_id', 'trimestre',
-        'calificacion', 'observaciones', 'registrada_por', 'fecha_registro'
+        'alumno_id',
+        'materia_id',
+        'seccion_id',
+        'periodo',               // bim1|bim2|bim3|bim4|final|if1|if2
+        'escala',                // numerica | conceptual
+        'calificacion',          // decimal 0-10 (cuando escala = numerica)
+        'calificacion_conceptual', // MB|B|R|I (cuando escala = conceptual)
+        'observaciones',
+        'registrada_por',
+        'fecha_registro',
     ];
 
     protected $casts = [
-        'calificacion' => 'decimal:2',
-        'fecha_registro' => 'datetime',
+        'calificacion'  => 'decimal:2',
+        'fecha_registro'=> 'datetime',
     ];
+
+    // ── Relaciones ────────────────────────────────────────────────────────────
 
     public function alumno(): BelongsTo
     {
@@ -37,5 +47,22 @@ class Calificacion extends Model
     public function registradoPor(): BelongsTo
     {
         return $this->belongsTo(Personal::class, 'registrada_por');
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Retorna el valor de calificación como string legible
+     * independientemente de la escala.
+     */
+    public function getValorAttribute(): string
+    {
+        if ($this->escala === 'conceptual') {
+            return $this->calificacion_conceptual ?? '-';
+        }
+
+        return $this->calificacion !== null
+            ? number_format((float) $this->calificacion, 2)
+            : '-';
     }
 }
