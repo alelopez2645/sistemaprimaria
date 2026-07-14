@@ -25,3 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Documentos y adjuntos subidos por usuarios (no son código, no van al repo)
+/storage/app/personal_documentos
+/storage/app/notificaciones
