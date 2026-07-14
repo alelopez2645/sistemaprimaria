@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Seccion extends Model
@@ -41,4 +42,21 @@ class Seccion extends Model
             'alumno_id'
         );
     }
+
+    /**
+     * Materias asignadas a esta sección con su docente responsable.
+     * CORRECCIÓN: relación faltante que SeccionController usa con with(['materias']).
+     */
+    public function materias(): BelongsToMany
+    {
+        return $this->belongsToMany(Materia::class, 'seccion_materia')
+            ->withPivot('docente_id')
+            ->withTimestamps();
+    }
+
+    public function juegos(): BelongsToMany
+{
+    return $this->belongsToMany(Juego::class, 'juegos_habilitados_seccion')
+        ->withPivot('habilitado_por', 'habilitado_en');
+}
 }

@@ -1,365 +1,143 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import Layout from '../../Components/Layout';
+import { PERIODOS } from '../../constants/periodos';
 
 export default function Show() {
-    const { alumno } = usePage().props;
+    const { alumno, calificaciones, asistenciaResumen } = usePage().props;
 
-    const calcularEdad = (fechaNacimiento) => {
-        const hoy = new Date();
-        const nacimiento = new Date(fechaNacimiento);
-        let edad = hoy.getFullYear() - nacimiento.getFullYear();
-        const mes = hoy.getMonth() - nacimiento.getMonth();
-        if (mes < 0 || (mes === 0 && hoy.getDate() < nacimiento.getDate())) {
-            edad--;
-        }
-        return edad;
+    const tutorPpal = alumno.tutores?.find(t => t.pivot?.es_responsable_principal);
+
+    const colPeriodo = (nota) => {
+        if (!nota) return { color: '#9ca3af', bg: '#f9fafb' };
+        if (nota >= 7) return { color: '#166534', bg: '#dcfce7' };
+        if (nota >= 5) return { color: '#92400e', bg: '#fef3c7' };
+        return { color: '#991b1b', bg: '#fee2e2' };
     };
 
-    const handleDelete = () => {
-        if (confirm('¿Estás seguro de que deseas eliminar este alumno? Esta acción no se puede deshacer.')) {
-            router.delete(`/alumnos/${alumno.id}`);
-        }
-    };
+    // Agrupar calificaciones por materia
+    const porMateria = calificaciones?.reduce((acc, c) => {
+        const k = c.materia?.nombre || 'Sin materia';
+        if (!acc[k]) acc[k] = {};
+        acc[k][c.periodo] = c;
+        return acc;
+    }, {}) || {};
 
     return (
-        <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb' }}>
-            {/* Header */}
-            <header style={{
-                backgroundColor: '#1f2937',
-                color: 'white',
-                padding: '1.5rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-            }}>
-                <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>
-                        🎓 Gestión Escolar
-                    </h1>
-                    <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.875rem', opacity: 0.9 }}>
-                        Detalle de Alumno
-                    </p>
-                </div>
-                <button
-                    onClick={() => router.post('/logout')}
-                    style={{
-                        backgroundColor: '#ef4444',
-                        color: 'white',
-                        padding: '0.5rem 1rem',
-                        borderRadius: '0.375rem',
-                        border: 'none',
-                        cursor: 'pointer',
-                    }}
-                >
-                    Cerrar sesión
-                </button>
-            </header>
+        <Layout titulo="Legajo del Alumno" volver="/alumnos">
+            <div style={{ maxWidth: '960px' }}>
 
-            {/* Main Content */}
-            <main style={{ maxWidth: '1000px', margin: '0 auto', padding: '2rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '2rem' }}>
-                    <Link
-                        href="/alumnos"
-                        style={{
-                            color: '#3b82f6',
-                            textDecoration: 'none',
-                        }}
-                    >
-                        ← Volver al listado
-                    </Link>
-                    <div style={{ display: 'flex', gap: '1rem' }}>
-                        <Link
-                            href={`/alumnos/${alumno.id}/edit`}
-                            style={{
-                                backgroundColor: '#10b981',
-                                color: 'white',
-                                padding: '0.5rem 1rem',
-                                borderRadius: '0.375rem',
-                                textDecoration: 'none',
-                                fontWeight: '500',
-                            }}
-                        >
-                            ✏️ Editar
-                        </Link>
-                        <button
-                            onClick={handleDelete}
-                            style={{
-                                backgroundColor: '#ef4444',
-                                color: 'white',
-                                padding: '0.5rem 1rem',
-                                borderRadius: '0.375rem',
-                                border: 'none',
-                                cursor: 'pointer',
-                                fontWeight: '500',
-                            }}
-                        >
-                            🗑️ Eliminar
-                        </button>
+                {/* Header */}
+                <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.5rem 2rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+                    <div>
+                        <h2 style={{ margin: '0 0 0.375rem', fontSize: '1.5rem', fontWeight: '700', color: '#111827' }}>{alumno.apellido}, {alumno.nombre}</h2>
+                        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.875rem', color: '#6b7280' }}>Legajo: <code style={{ backgroundColor: '#f3f4f6', padding: '0.125rem 0.375rem', borderRadius: '0.25rem' }}>{alumno.legajo}</code></span>
+                            <span style={{ fontSize: '0.875rem', color: '#6b7280' }}>DNI: {alumno.dni}</span>
+                            <span style={{ fontSize: '0.875rem', color: '#6b7280' }}>Nac: {alumno.fecha_nacimiento ? new Date(alumno.fecha_nacimiento).toLocaleDateString('es-AR') : '—'}</span>
+                        </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <Link href={`/alumnos/${alumno.id}/edit`} style={{ backgroundColor: '#dcfce7', color: '#166534', padding: '0.375rem 0.875rem', borderRadius: '0.375rem', textDecoration: 'none', fontWeight: '600', fontSize: '0.8125rem' }}>Editar</Link>
+                        <Link href={`/inscripciones/create?alumno_id=${alumno.id}`} style={{ backgroundColor: '#dbeafe', color: '#1e40af', padding: '0.375rem 0.875rem', borderRadius: '0.375rem', textDecoration: 'none', fontWeight: '600', fontSize: '0.8125rem' }}>Inscribir</Link>
                     </div>
                 </div>
 
-                {/* Información Personal */}
-                <div style={{
-                    backgroundColor: 'white',
-                    padding: '2rem',
-                    borderRadius: '0.5rem',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
-                    marginBottom: '2rem',
-                }}>
-                    <h2 style={{
-                        fontSize: '1.875rem',
-                        fontWeight: 'bold',
-                        marginBottom: '0.5rem',
-                        color: '#1f2937',
-                    }}>
-                        {alumno.nombre} {alumno.apellido}
-                    </h2>
-                    <p style={{ color: '#6b7280', marginBottom: '2rem' }}>
-                        Legajo: <code style={{ backgroundColor: '#f3f4f6', padding: '0.25rem 0.5rem' }}>{alumno.legajo}</code>
-                    </p>
-
-                    {/* Grid de Información */}
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-                        gap: '1.5rem',
-                    }}>
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                DNI
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.dni}
-                            </p>
-                        </div>
-
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Email
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.usuario.email}
-                            </p>
-                        </div>
-
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Fecha de Nacimiento
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {new Date(alumno.fecha_nacimiento).toLocaleDateString('es-AR')} ({calcularEdad(alumno.fecha_nacimiento)} años)
-                            </p>
-                        </div>
-
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Género
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.genero ? alumno.genero.charAt(0).toUpperCase() + alumno.genero.slice(1) : '-'}
-                            </p>
-                        </div>
-
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Teléfono
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.telefono || '-'}
-                            </p>
-                        </div>
-
-                        <div>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Obra Social
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.obra_social || '-'}
-                            </p>
-                        </div>
+                {/* Datos medicos y tutor */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
+                    <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.25rem 1.5rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+                        <p style={{ margin: '0 0 0.875rem', fontWeight: '700', fontSize: '0.875rem', color: '#374151', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.625rem' }}>Datos medicos</p>
+                        {[['Obra social', alumno.obra_social], ['Alergias', alumno.alergias], ['Notas medicas', alumno.datos_medicos]].map(([k, v]) => (
+                            <div key={k} style={{ marginBottom: '0.625rem' }}>
+                                <p style={{ margin: '0 0 0.125rem', fontSize: '0.7rem', color: '#9ca3af', fontWeight: '700', textTransform: 'uppercase' }}>{k}</p>
+                                <p style={{ margin: 0, fontSize: '0.875rem', color: v ? '#111827' : '#d1d5db' }}>{v || '—'}</p>
+                            </div>
+                        ))}
                     </div>
-
-                    {/* Domicilio */}
-                    {alumno.domicilio && (
-                        <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid #e5e7eb' }}>
-                            <p style={{ color: '#6b7280', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem 0' }}>
-                                Domicilio
-                            </p>
-                            <p style={{ color: '#1f2937', margin: 0, fontSize: '1rem' }}>
-                                {alumno.domicilio}
-                            </p>
-                        </div>
-                    )}
+                    <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.25rem 1.5rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+                        <p style={{ margin: '0 0 0.875rem', fontWeight: '700', fontSize: '0.875rem', color: '#374151', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.625rem' }}>Familia / Tutores</p>
+                        {alumno.tutores?.length > 0 ? alumno.tutores.map(t => (
+                            <div key={t.id} style={{ marginBottom: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <div>
+                                    <p style={{ margin: '0 0 0.125rem', fontWeight: '600', fontSize: '0.875rem', color: '#111827' }}>{t.apellido}, {t.nombre}</p>
+                                    <p style={{ margin: 0, fontSize: '0.75rem', color: '#6b7280' }}>{t.pivot?.vinculo} · {t.telefono}</p>
+                                </div>
+                                {t.pivot?.es_responsable_principal && (
+                                    <span style={{ backgroundColor: '#dbeafe', color: '#1e40af', padding: '0.125rem 0.5rem', borderRadius: '0.25rem', fontSize: '0.65rem', fontWeight: '700' }}>Principal</span>
+                                )}
+                            </div>
+                        )) : <p style={{ color: '#9ca3af', fontSize: '0.875rem' }}>Sin tutores registrados.</p>}
+                    </div>
                 </div>
 
-                {/* Datos Médicos */}
-                {(alumno.datos_medicos || alumno.alergias) && (
-                    <div style={{
-                        backgroundColor: '#fef3c7',
-                        padding: '2rem',
-                        borderRadius: '0.5rem',
-                        border: '1px solid #fcd34d',
-                        marginBottom: '2rem',
-                    }}>
-                        <h3 style={{
-                            fontSize: '1.25rem',
-                            fontWeight: 'bold',
-                            marginBottom: '1rem',
-                            color: '#92400e',
-                        }}>
-                            ⚠️ Información Médica
-                        </h3>
-
-                        {alumno.datos_medicos && (
-                            <div style={{ marginBottom: '1rem' }}>
-                                <p style={{ color: '#92400e', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.5rem 0' }}>
-                                    Datos Médicos
-                                </p>
-                                <p style={{ color: '#92400e', margin: 0, whiteSpace: 'pre-wrap' }}>
-                                    {alumno.datos_medicos}
-                                </p>
-                            </div>
-                        )}
-
-                        {alumno.alergias && (
-                            <div>
-                                <p style={{ color: '#92400e', fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.5rem 0' }}>
-                                    Alergias
-                                </p>
-                                <p style={{ color: '#92400e', margin: 0, whiteSpace: 'pre-wrap' }}>
-                                    {alumno.alergias}
-                                </p>
-                            </div>
-                        )}
+                {/* Asistencia resumen */}
+                {asistenciaResumen && (
+                    <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.25rem 1.5rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', marginBottom: '1.25rem' }}>
+                        <p style={{ margin: '0 0 0.875rem', fontWeight: '700', fontSize: '0.875rem', color: '#374151', borderBottom: '1px solid #f3f4f6', paddingBottom: '0.625rem' }}>Resumen de asistencia</p>
+                        <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
+                            {[
+                                { label: 'Presentes', valor: asistenciaResumen.presentes, color: '#16a34a' },
+                                { label: 'Ausentes', valor: asistenciaResumen.ausentes, color: '#dc2626' },
+                                { label: '% Inasistencias', valor: asistenciaResumen.porcentaje + '%', color: asistenciaResumen.porcentaje >= 10 ? '#dc2626' : '#374151' },
+                            ].map(k => (
+                                <div key={k.label} style={{ textAlign: 'center' }}>
+                                    <p style={{ margin: '0 0 0.125rem', fontSize: '1.5rem', fontWeight: '800', color: k.color }}>{k.valor}</p>
+                                    <p style={{ margin: 0, fontSize: '0.7rem', color: '#9ca3af', textTransform: 'uppercase' }}>{k.label}</p>
+                                </div>
+                            ))}
+                            {asistenciaResumen.porcentaje >= 10 && (
+                                <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.5rem 1rem', borderRadius: '0.5rem', fontSize: '0.8125rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                                    ⚠️ Supero el umbral de inasistencias
+                                </div>
+                            )}
+                        </div>
                     </div>
                 )}
 
-                {/* Tutores */}
-                <div style={{
-                    backgroundColor: 'white',
-                    padding: '2rem',
-                    borderRadius: '0.5rem',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
-                    marginBottom: '2rem',
-                }}>
-                    <h3 style={{
-                        fontSize: '1.25rem',
-                        fontWeight: 'bold',
-                        marginBottom: '1.5rem',
-                        color: '#1f2937',
-                    }}>
-                        👨‍👩‍👧 Tutores ({alumno.tutores.length})
-                    </h3>
-
-                    {alumno.tutores.length > 0 ? (
-                        <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                            gap: '1rem',
-                        }}>
-                            {alumno.tutores.map(tutor => (
-                                <div
-                                    key={tutor.id}
-                                    style={{
-                                        backgroundColor: '#f9fafb',
-                                        padding: '1rem',
-                                        borderRadius: '0.375rem',
-                                        border: '1px solid #e5e7eb',
-                                    }}
-                                >
-                                    <p style={{
-                                        fontSize: '1rem',
-                                        fontWeight: '600',
-                                        color: '#1f2937',
-                                        margin: '0 0 0.5rem 0',
-                                    }}>
-                                        {tutor.nombre} {tutor.apellido}
-                                    </p>
-                                    <p style={{ color: '#6b7280', margin: '0.25rem 0', fontSize: '0.875rem' }}>
-                                        <strong>Vínculo:</strong> {tutor.vinculo}
-                                    </p>
-                                    <p style={{ color: '#6b7280', margin: '0.25rem 0', fontSize: '0.875rem' }}>
-                                        <strong>DNI:</strong> {tutor.dni}
-                                    </p>
-                                    <p style={{ color: '#6b7280', margin: '0.25rem 0', fontSize: '0.875rem' }}>
-                                        <strong>Teléfono:</strong> {tutor.telefono || '-'}
-                                    </p>
-                                    <p style={{ color: '#6b7280', margin: '0.25rem 0', fontSize: '0.875rem' }}>
-                                        <strong>Email:</strong> {tutor.email_personal || '-'}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <p style={{ color: '#6b7280', margin: 0 }}>
-                            No hay tutores asignados.
-                        </p>
-                    )}
-                </div>
-
-                {/* Inscripciones */}
-                {alumno.inscripciones && alumno.inscripciones.length > 0 && (
-                    <div style={{
-                        backgroundColor: 'white',
-                        padding: '2rem',
-                        borderRadius: '0.5rem',
-                        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
-                    }}>
-                        <h3 style={{
-                            fontSize: '1.25rem',
-                            fontWeight: 'bold',
-                            marginBottom: '1.5rem',
-                            color: '#1f2937',
-                        }}>
-                            📚 Inscripciones
-                        </h3>
-
+                {/* Calificaciones por materia */}
+                <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+                    <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: '#374151' }}>Calificaciones</p>
+                        <Link href={`/boletines/alumno/${alumno.id}`} style={{ backgroundColor: '#f3e8ff', color: '#6b21a8', padding: '0.25rem 0.75rem', borderRadius: '0.375rem', textDecoration: 'none', fontSize: '0.75rem', fontWeight: '600' }}>Ver boletines</Link>
+                    </div>
+                    {Object.keys(porMateria).length > 0 ? (
                         <div style={{ overflowX: 'auto' }}>
-                            <table style={{
-                                width: '100%',
-                                borderCollapse: 'collapse',
-                                minWidth: '500px',
-                            }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                 <thead>
-                                    <tr style={{ backgroundColor: '#f3f4f6', borderBottom: '1px solid #e5e7eb' }}>
-                                        <th style={{ padding: '0.75rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                            Ciclo Lectivo
-                                        </th>
-                                        <th style={{ padding: '0.75rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                            Sección
-                                        </th>
-                                        <th style={{ padding: '0.75rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                            Estado
-                                        </th>
+                                    <tr>
+                                        <th style={{ padding: '0.625rem 1rem', textAlign: 'left', fontSize: '0.75rem', fontWeight: '700', color: '#6b7280', textTransform: 'uppercase', backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>Materia</th>
+                                        {Object.entries(PERIODOS).map(([k, v]) => (
+                                            <th key={k} style={{ padding: '0.625rem 0.5rem', textAlign: 'center', fontSize: '0.7rem', fontWeight: '700', color: '#6b7280', textTransform: 'uppercase', backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb', whiteSpace: 'nowrap' }}>{v}</th>
+                                        ))}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {alumno.inscripciones.map(inscripcion => (
-                                        <tr key={inscripcion.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                                            <td style={{ padding: '0.75rem', color: '#374151' }}>
-                                                {inscripcion.seccion.ciclo_lectivo.anio}
-                                            </td>
-                                            <td style={{ padding: '0.75rem', color: '#374151' }}>
-                                                Grado {inscripcion.seccion.grado} - División {inscripcion.seccion.division.toUpperCase()}
-                                            </td>
-                                            <td style={{ padding: '0.75rem' }}>
-                                                <span style={{
-                                                    backgroundColor: inscripcion.estado === 'activa' ? '#dcfce7' : '#fee2e2',
-                                                    color: inscripcion.estado === 'activa' ? '#166534' : '#991b1b',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    fontSize: '0.875rem',
-                                                }}>
-                                                    {inscripcion.estado.charAt(0).toUpperCase() + inscripcion.estado.slice(1)}
-                                                </span>
-                                            </td>
+                                    {Object.entries(porMateria).map(([materia, notas]) => (
+                                        <tr key={materia} onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f9fafb'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+                                            <td style={{ padding: '0.625rem 1rem', fontSize: '0.875rem', fontWeight: '500', color: '#111827', borderBottom: '1px solid #f3f4f6' }}>{materia}</td>
+                                            {Object.keys(PERIODOS).map(p => {
+                                                const cal = notas[p];
+                                                const valor = cal ? (cal.escala === 'numerica' ? cal.calificacion : cal.calificacion_conceptual) : null;
+                                                const c = cal?.escala === 'numerica' ? colPeriodo(parseFloat(valor)) : { bg: '#f3f4f6', color: '#374151' };
+                                                return (
+                                                    <td key={p} style={{ padding: '0.5rem', textAlign: 'center', borderBottom: '1px solid #f3f4f6' }}>
+                                                        {valor ? (
+                                                            <span style={{ backgroundColor: c.bg, color: c.color, padding: '0.2rem 0.5rem', borderRadius: '0.25rem', fontSize: '0.875rem', fontWeight: '700', display: 'inline-block', minWidth: '2rem' }}>
+                                                                {valor}
+                                                            </span>
+                                                        ) : <span style={{ color: '#e5e7eb' }}>—</span>}
+                                                    </td>
+                                                );
+                                            })}
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-                )}
-            </main>
-        </div>
+                    ) : (
+                        <div style={{ padding: '2rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.875rem' }}>Sin calificaciones registradas.</div>
+                    )}
+                </div>
+            </div>
+        </Layout>
     );
 }

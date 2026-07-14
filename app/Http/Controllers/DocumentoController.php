@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\DocumentoExport;
 use App\Models\Auditoria;
 use App\Models\Documento;
 use App\Services\EncriptacionService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
 
 class DocumentoController extends Controller
 {
@@ -19,6 +22,35 @@ class DocumentoController extends Controller
     }
 
     public function index(Request $request)
+    {
+        $documentos = $this->consultaConFiltros($request)->paginate(15)->withQueryString();
+
+        return Inertia::render('Documentos/Index', [
+            'documentos' => $documentos,
+            'filtros'    => $request->only(['tipo', 'estado', 'buscar']),
+        ]);
+    }
+
+    // ── Exportar ────────────────────────────────────────────────────────────
+
+    public function exportarExcel(Request $request)
+    {
+        $documentos = $this->consultaConFiltros($request)->get();
+
+        return Excel::download(new DocumentoExport($documentos), 'Documentos_' . now()->format('d-m-Y') . '.xlsx');
+    }
+
+    public function exportarPdf(Request $request)
+    {
+        $documentos = $this->consultaConFiltros($request)->get();
+
+        $pdf = Pdf::loadView('pdf.documentos', ['documentos' => $documentos])
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('Documentos_' . now()->format('d-m-Y') . '.pdf');
+    }
+
+    private function consultaConFiltros(Request $request)
     {
         $query = Documento::with('creadoPor')->orderByDesc('fecha_documento');
 
@@ -36,12 +68,7 @@ class DocumentoController extends Controller
             });
         }
 
-        $documentos = $query->paginate(15);
-
-        return Inertia::render('Documentos/Index', [
-            'documentos' => $documentos,
-            'filtros'    => $request->only(['tipo', 'estado', 'buscar']),
-        ]);
+        return $query;
     }
 
     public function create()
@@ -162,7 +189,9 @@ class DocumentoController extends Controller
             $archivo = $this->encriptacionService->desencriptarParaDescargar($documento->archivo_url);
 
             return response()->streamDownload(
-                fn () => echo $archivo['contenido'],
+                function () use ($archivo) {
+                    echo $archivo['contenido'];
+                },
                 $archivo['nombre'],
                 [
                     'Content-Type' => $archivo['mime_type'],

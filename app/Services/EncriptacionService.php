@@ -2,51 +2,46 @@
 
 namespace App\Services;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Servicio para encriptación de archivos sensibles (documentos, licencias, adjuntos)
+ * Servicio para encriptación de archivos sensibles (documentos, licencias, adjuntos).
  *
- * Usa cifrado AES-256-CBC del app.php
- * Los archivos se almacenan encriptados en storage/app/encrypted/
+ * Usa cifrado AES-256-CBC del APP_KEY de Laravel (Crypt facade).
+ * Los archivos se almacenan encriptados en el disco 'private'
+ * (storage/app/private/) junto a un .meta con nombre, mime y hash.
  */
 class EncriptacionService
 {
-    private const STORAGE_DISK = 'private';
-    private const ENCRYPTED_PATH = 'encrypted';
+    private const DISK          = 'private';
+    private const BASE_PATH     = 'encrypted';
+
+    // ── Encriptar y guardar ──────────────────────────────────────────────────
 
     /**
-     * Encripta y almacena un archivo
-     *
-     * @param \Illuminate\Http\UploadedFile $archivo Archivo a encriptar
-     * @param string $modulo Módulo origen (documentos, licencias, etc)
-     * @param string $nombreOriginal Nombre original del archivo (opcional)
-     * @return array ['ruta' => string, 'hash' => string, 'tamano' => int]
+     * @return array{ruta: string, hash: string, tamano: int}
      */
-    public function encriptarYAlmacenar($archivo, string $modulo, string $nombreOriginal = null): array
+    public function encriptarYAlmacenar(UploadedFile $archivo, string $modulo, ?string $nombreOriginal = null): array
     {
-        // Generar nombre único
         $nombreOriginal = $nombreOriginal ?? $archivo->getClientOriginalName();
-        $nombreUnico = Str::random(32) . '.' . $archivo->getClientOriginalExtension();
 
-        // Leer contenido del archivo
-        $contenido = file_get_contents($archivo->getRealPath());
+        // Nombre único en disco (no expone el nombre real)
+        $nombreUnico = Str::random(40) . '.' . $archivo->getClientOriginalExtension();
+        $ruta        = self::BASE_PATH . "/{$modulo}/{$nombreUnico}";
 
-        // Encriptar contenido
-        $contenidoEncriptado = Crypt::encryptString($contenido);
+        $contenido          = file_get_contents($archivo->getRealPath());
+        $contenidoCifrado   = Crypt::encryptString($contenido);
 
-        // Guardar archivo encriptado con metadata
-        $ruta = "{$this->ENCRYPTED_PATH}/{$modulo}/{$nombreUnico}";
-        Storage::disk($this->STORAGE_DISK)->put($ruta, $contenidoEncriptado);
+        Storage::disk(self::DISK)->put($ruta, $contenidoCifrado);
 
-        // Generar hash SHA-256 para verificación de integridad
-        $hash = hash('sha256', $contenidoEncriptado);
+        $hash = hash('sha256', $contenidoCifrado);
 
-        // Guardar metadata en archivo .meta
-        $metaData = [
-            'nombre_original'  => $nombreOriginal,
+        // Guardar metadata en archivo .meta contiguo
+        $meta = [
+            'nombre_original' => $nombreOriginal,
             'hash'            => $hash,
             'tamano'          => filesize($archivo->getRealPath()),
             'mime_type'       => $archivo->getMimeType(),
@@ -54,8 +49,7 @@ class EncriptacionService
             'modulo'          => $modulo,
         ];
 
-        $rutaMeta = str_replace('.' . $archivo->getClientOriginalExtension(), '.meta', $ruta);
-        Storage::disk($this->STORAGE_DISK)->put($rutaMeta, json_encode($metaData));
+        Storage::disk(self::DISK)->put($this->rutaMeta($ruta), json_encode($meta));
 
         return [
             'ruta'   => $ruta,
@@ -64,93 +58,81 @@ class EncriptacionService
         ];
     }
 
+    // ── Desencriptar para descarga ───────────────────────────────────────────
+
     /**
-     * Desencripta y retorna un archivo para descargar
-     *
-     * @param string $ruta Ruta del archivo encriptado
-     * @return array ['contenido' => string, 'nombre' => string]
+     * @return array{contenido: string, nombre: string, mime_type: string}
+     * @throws \Exception si el archivo no existe o la integridad falló
      */
     public function desencriptarParaDescargar(string $ruta): array
     {
-        if (!Storage::disk($this->STORAGE_DISK)->exists($ruta)) {
-            throw new \Exception("Archivo no encontrado: {$ruta}");
+        if (! Storage::disk(self::DISK)->exists($ruta)) {
+            throw new \Exception("Archivo encriptado no encontrado: {$ruta}");
         }
 
-        // Obtener metadata
-        $rutaMeta = str_replace('.pdf', '.meta', $ruta);
-        $rutaMeta = str_replace('.doc', '.meta', $rutaMeta);
-        $rutaMeta = str_replace('.docx', '.meta', $rutaMeta);
+        $contenidoCifrado = Storage::disk(self::DISK)->get($ruta);
 
-        $metaData = [];
-        if (Storage::disk($this->STORAGE_DISK)->exists($rutaMeta)) {
-            $metaData = json_decode(
-                Storage::disk($this->STORAGE_DISK)->get($rutaMeta),
-                true
-            );
+        // ── CORRECCIÓN: derivar ruta .meta con pathinfo en lugar de str_replace ──
+        $rutaMeta = $this->rutaMeta($ruta);
+        $meta     = [];
+
+        if (Storage::disk(self::DISK)->exists($rutaMeta)) {
+            $meta = json_decode(Storage::disk(self::DISK)->get($rutaMeta), true) ?? [];
         }
 
-        // Obtener archivo encriptado
-        $contenidoEncriptado = Storage::disk($this->STORAGE_DISK)->get($ruta);
-
-        // Verificar integridad si existe metadata
-        if (!empty($metaData['hash'])) {
-            $hashActual = hash('sha256', $contenidoEncriptado);
-            if ($hashActual !== $metaData['hash']) {
-                throw new \Exception("Integridad del archivo comprometida");
+        // Verificar integridad si hay hash en metadata
+        if (! empty($meta['hash'])) {
+            if (hash('sha256', $contenidoCifrado) !== $meta['hash']) {
+                throw new \Exception("Integridad del archivo comprometida: hash SHA-256 no coincide.");
             }
         }
 
-        // Desencriptar
-        $contenido = Crypt::decryptString($contenidoEncriptado);
+        $contenido = Crypt::decryptString($contenidoCifrado);
 
         return [
             'contenido' => $contenido,
-            'nombre'    => $metaData['nombre_original'] ?? basename($ruta),
-            'mime_type' => $metaData['mime_type'] ?? 'application/octet-stream',
+            'nombre'    => $meta['nombre_original'] ?? basename($ruta),
+            'mime_type' => $meta['mime_type']       ?? 'application/octet-stream',
         ];
     }
 
-    /**
-     * Elimina un archivo encriptado y su metadata
-     *
-     * @param string $ruta Ruta del archivo encriptado
-     * @return bool
-     */
-    public function eliminar(string $ruta): bool
+    // ── Eliminar ─────────────────────────────────────────────────────────────
+
+    public function eliminar(string $ruta): void
     {
-        Storage::disk($this->STORAGE_DISK)->delete($ruta);
+        Storage::disk(self::DISK)->delete($ruta);
 
-        // Eliminar metadata asociada
-        $rutaMeta = str_replace('.pdf', '.meta', $ruta);
-        $rutaMeta = str_replace('.doc', '.meta', $rutaMeta);
-        $rutaMeta = str_replace('.docx', '.meta', $rutaMeta);
-
-        if (Storage::disk($this->STORAGE_DISK)->exists($rutaMeta)) {
-            Storage::disk($this->STORAGE_DISK)->delete($rutaMeta);
+        $rutaMeta = $this->rutaMeta($ruta);
+        if (Storage::disk(self::DISK)->exists($rutaMeta)) {
+            Storage::disk(self::DISK)->delete($rutaMeta);
         }
-
-        return true;
     }
 
-    /**
-     * Obtiene metadata de un archivo encriptado
-     *
-     * @param string $ruta Ruta del archivo
-     * @return array|null
-     */
+    // ── Metadata ─────────────────────────────────────────────────────────────
+
     public function obtenerMetadata(string $ruta): ?array
     {
-        $rutaMeta = str_replace('.pdf', '.meta', $ruta);
-        $rutaMeta = str_replace('.doc', '.meta', $rutaMeta);
-        $rutaMeta = str_replace('.docx', '.meta', $rutaMeta);
+        $rutaMeta = $this->rutaMeta($ruta);
 
-        if (!Storage::disk($this->STORAGE_DISK)->exists($rutaMeta)) {
+        if (! Storage::disk(self::DISK)->exists($rutaMeta)) {
             return null;
         }
 
-        return json_decode(
-            Storage::disk($this->STORAGE_DISK)->get($rutaMeta),
-            true
-        );
+        return json_decode(Storage::disk(self::DISK)->get($rutaMeta), true);
+    }
+
+    // ── Helper privado ───────────────────────────────────────────────────────
+
+    /**
+     * Construye la ruta del archivo .meta a partir de la ruta del archivo cifrado.
+     * CORRECCIÓN: usa pathinfo() en lugar de str_replace encadenados,
+     * soportando cualquier extensión (.pdf, .jpg, .png, etc.).
+     */
+    private function rutaMeta(string $ruta): string
+    {
+        $dir      = pathinfo($ruta, PATHINFO_DIRNAME);
+        $filename = pathinfo($ruta, PATHINFO_FILENAME);   // sin extensión
+
+        return $dir . '/' . $filename . '.meta';
     }
 }

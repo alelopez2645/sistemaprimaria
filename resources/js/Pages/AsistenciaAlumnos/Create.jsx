@@ -22,13 +22,13 @@ export default function Create() {
 
     const handleSeccionChange = (val) => {
         setSeccionSelec(val);
-        router.get('/asistencia-alumnos/cargar', { seccion_id: val, fecha: fechaSelec }, { preserveState: false });
+        router.get('/asistencia-alumnos/crear', { seccion_id: val, fecha: fechaSelec }, { preserveState: false });
     };
 
     const handleFechaChange = (val) => {
         setFechaSelec(val);
         if (seccionSelec) {
-            router.get('/asistencia-alumnos/cargar', { seccion_id: seccionSelec, fecha: val }, { preserveState: false });
+            router.get('/asistencia-alumnos/crear', { seccion_id: seccionSelec, fecha: val }, { preserveState: false });
         }
     };
 

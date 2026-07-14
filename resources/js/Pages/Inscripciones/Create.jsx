@@ -3,7 +3,8 @@ import { useState } from 'react';
 
 export default function Create() {
     const { alumnos, secciones, errors } = usePage().props;
-    const [form, setForm] = useState({ alumno_id: '', seccion_id: '', fecha_inscripcion: new Date().toISOString().split('T')[0], observaciones: '' });
+    const seccionInicial = new URLSearchParams(window.location.search).get('seccion_id') || '';
+    const [form, setForm] = useState({ alumno_id: '', seccion_id: seccionInicial, fecha_inscripcion: new Date().toISOString().split('T')[0], observaciones: '' });
     const [enviando, setEnviando] = useState(false);
 
     const handleChange = e => setForm({ ...form, [e.target.name]: e.target.value });

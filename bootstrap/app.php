@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EsTutor;
 use App\Http\Middleware\SoloAdminDirector;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -13,16 +14,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Middleware de Inertia (necesario para Inertia.js)
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        // Alias de middleware personalizados
         $middleware->alias([
-            // 'solo.admin' es usado en web.php para proteger auditoría y backup
             'solo.admin' => SoloAdminDirector::class,
+            'es.tutor'   => EsTutor::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

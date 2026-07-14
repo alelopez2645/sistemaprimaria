@@ -4,29 +4,31 @@ namespace App\Http\Controllers;
 
 use App\Models\Auditoria;
 use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class AuthController extends Controller
 {
-    /**
-     * Mostrar formulario de login.
-     */
+    // ── Formulario de login ───────────────────────────────────────────────────
+
     public function loginForm()
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            // Solo se usa para precargar credenciales de prueba en el
+            // formulario cuando se corre en local; en producción esto
+            // debe ser false y el login queda vacío.
+            'esLocal' => app()->environment('local'),
+        ]);
     }
 
-    /**
-     * Procesar login con sesión web (compatible con Inertia).
-     *
-     * CAMBIO PRINCIPAL: se usa Auth::attempt() + sesión web en lugar de
-     * auth()->login() manual. Las rutas protegidas deben usar middleware
-     * 'auth' (no 'auth:sanctum') para Inertia con sesión.
-     */
+    // ── Procesar login ────────────────────────────────────────────────────────
+
     public function login(Request $request)
     {
         $request->validate([
@@ -34,7 +36,7 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        // ── Rate limiting: máx. 5 intentos por IP+email cada 60 segundos ──
+        // Rate limiting: máx. 5 intentos por IP+email cada 60 segundos
         $throttleKey = Str::lower($request->email) . '|' . $request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
@@ -44,7 +46,7 @@ class AuthController extends Controller
             ]);
         }
 
-        // ── Verificar que el usuario exista y esté activo ──
+        // Verificar que el usuario exista y esté activo
         $user = User::where('email', $request->email)->with('role')->first();
 
         if (! $user || ! $user->activo) {
@@ -52,22 +54,29 @@ class AuthController extends Controller
             return back()->withErrors(['email' => 'Credenciales inválidas.']);
         }
 
-        // ── Intentar autenticación ──
+        // ── CORRECCIÓN: verificar bloqueo ANTES de intentar el login ──────────
+        if ($user->bloqueado_hasta && $user->bloqueado_hasta->isFuture()) {
+            $minutos = now()->diffInMinutes($user->bloqueado_hasta, true);
+            return back()->withErrors([
+                'email' => "Cuenta bloqueada por intentos fallidos. Disponible en {$minutos} minutos.",
+            ]);
+        }
+
+        // Intentar autenticación
         if (! Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 60);
 
-            // Incrementar intentos fallidos en el modelo
             $user->increment('intentos_fallidos');
 
             // Bloquear cuenta después de 10 intentos fallidos
-            if ($user->intentos_fallidos >= 10) {
+            if ($user->fresh()->intentos_fallidos >= 10) {
                 $user->update(['bloqueado_hasta' => now()->addMinutes(30)]);
             }
 
             return back()->withErrors(['email' => 'Credenciales inválidas.']);
         }
 
-        // ── Login exitoso ──
+        // Login exitoso
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
@@ -77,18 +86,13 @@ class AuthController extends Controller
             'bloqueado_hasta'   => null,
         ]);
 
-        // Registrar en auditoría
         Auditoria::registrar('auth', 'login', $user->id);
 
         return redirect()->intended('/dashboard');
     }
 
-    /**
-     * Cerrar sesión de forma segura.
-     *
-     * CORRECCIÓN: antes llamaba a currentAccessToken()->delete() que rompe
-     * con sesión web. Ahora invalida correctamente la sesión.
-     */
+    // ── Logout ────────────────────────────────────────────────────────────────
+
     public function logout(Request $request)
     {
         Auditoria::registrar('auth', 'logout', auth()->id());
@@ -101,9 +105,68 @@ class AuthController extends Controller
         return redirect('/login');
     }
 
-    /**
-     * Devolver el usuario autenticado (para el endpoint API /api/v1/auth/me).
-     */
+    // ── Recuperación de contraseña ────────────────────────────────────────────
+
+    public function forgotPasswordForm()
+    {
+        return Inertia::render('Auth/ForgotPassword');
+    }
+
+    public function forgotPassword(Request $request)
+    {
+        $request->validate(['email' => 'required|email']);
+
+        // Laravel envía el email con enlace firmado (válido 60 minutos por defecto)
+        $status = Password::sendResetLink($request->only('email'));
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return back()->with('success', 'Si el correo existe en el sistema, recibirás el enlace en breve.');
+        }
+
+        return back()->withErrors(['email' => __($status)]);
+    }
+
+    public function resetPasswordForm(Request $request, string $token)
+    {
+        return Inertia::render('Auth/ResetPassword', [
+            'token' => $token,
+            'email' => $request->email,
+        ]);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $request->validate([
+            'token'    => 'required',
+            'email'    => 'required|email',
+            'password' => 'required|min:8|confirmed',
+        ]);
+
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user, string $password) {
+                $user->update([
+                    'password'          => Hash::make($password),
+                    'intentos_fallidos' => 0,
+                    'bloqueado_hasta'   => null,
+                ]);
+                $user->setRememberToken(Str::random(60));
+                $user->save();
+
+                event(new PasswordReset($user));
+                Auditoria::registrar('auth', 'reset_password', $user->id);
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return redirect('/login')->with('success', 'Contraseña restablecida correctamente. Podés iniciar sesión.');
+        }
+
+        return back()->withErrors(['email' => __($status)]);
+    }
+
+    // ── Me (API Sanctum) ──────────────────────────────────────────────────────
+
     public function me(Request $request)
     {
         return response()->json([

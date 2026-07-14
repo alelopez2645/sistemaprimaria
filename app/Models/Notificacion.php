@@ -4,14 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Notificacion extends Model
 {
     protected $table = 'notificaciones';
 
     protected $fillable = [
-        'emisor_id', 'receptor_id', 'titulo', 'mensaje',
+        'emisor_id', 'receptor_id', 'notificacion_padre_id', 'titulo', 'mensaje',
         'tipo', 'modulo_origen', 'registro_origen_id', 'leida_at',
+        'archivo_ruta', 'archivo_nombre', 'archivo_mime', 'archivo_tamano',
     ];
 
     protected $casts = [
@@ -28,9 +30,24 @@ class Notificacion extends Model
         return $this->belongsTo(User::class, 'receptor_id');
     }
 
+    public function padre(): BelongsTo
+    {
+        return $this->belongsTo(Notificacion::class, 'notificacion_padre_id');
+    }
+
+    public function respuestas(): HasMany
+    {
+        return $this->hasMany(Notificacion::class, 'notificacion_padre_id')->orderBy('created_at');
+    }
+
     public function getEsLeidaAttribute(): bool
     {
         return !is_null($this->leida_at);
+    }
+
+    public function getTieneArchivoAttribute(): bool
+    {
+        return !is_null($this->archivo_ruta);
     }
 
     /**

@@ -15,37 +15,27 @@ class Kernel extends ConsoleKernel
         // ──────────────────────────────────────────────────────────────
         // Backup Automático Diario
         // ──────────────────────────────────────────────────────────────
-        // Se ejecuta a las 02:00 hs (madrugada) diariamente
-        // Cifrado: AES-256-CBC
-        // Retención: 7 diarios, 4 semanales, 12 mensuales (rotación automática)
-        $schedule->command('backup:realizar')
+        // CORRECCIÓN: se pasa --tipo=automatico para que el registro en BD
+        // quede con tipo='automatico' y los tests lo distingan del manual.
+        $schedule->command('backup:realizar', ['--tipo' => 'automatico'])
             ->dailyAt('02:00')
             ->name('backup-automatico')
             ->description('Backup automático cifrado del sistema')
             ->withoutOverlapping()
             ->onFailure(function () {
-                // Notificación en caso de fallo
                 \Illuminate\Support\Facades\Notification::route('mail', config('app.admin_email'))
-                    ->notify(new \App\Notifications\BackupFalloNotification());
+                    ->notify(new \App\Notifications\BackupFalloNotification('El backup automático falló en el scheduler.'));
             });
 
         // ──────────────────────────────────────────────────────────────
         // Limpieza de Backups Antiguos
         // ──────────────────────────────────────────────────────────────
-        // Se ejecuta cada domingo a las 03:00 hs
         $schedule->call(function () {
             \App\Models\Backup::limpiarBackupsAntiguos();
         })
             ->weeklyOn(0, '03:00')
             ->name('limpiar-backups')
             ->description('Limpia backups antiguos según política de retención');
-
-        // ──────────────────────────────────────────────────────────────
-        // Purga de Datos de Auditoría (Opcional - cada 6 meses)
-        // ──────────────────────────────────────────────────────────────
-        // Descomenta si deseas archivar auditoría antiga
-        // $schedule->command('auditoria:purgar')
-        //     ->monthlyOn(1, '04:00');
     }
 
     /**

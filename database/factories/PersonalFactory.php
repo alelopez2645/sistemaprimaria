@@ -29,12 +29,17 @@ class PersonalFactory extends Factory
             'tipo'              => 'docente',
             'cargo'             => null,
             'titulo'            => 'Profesor/a',
+            'cupof'             => fake()->unique()->numerify('CUPOF-#####'),
+            'funcion'           => null,
             'fecha_ingreso'     => fake()->dateTimeBetween('-10 years', '-1 year')->format('Y-m-d'),
+            'fecha_baja'        => null,
             'situacion_revista' => 'activo',
+            'condicion_laboral' => fake()->randomElement(['titular', 'reemplazante', 'provisional']),
             'domicilio'         => fake()->address(),
             'telefono'          => fake()->phoneNumber(),
             'email_personal'    => fake()->unique()->safeEmail(),
             'datos_medicos'     => null,
+            'observaciones'     => null,
         ];
     }
 }

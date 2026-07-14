@@ -1,121 +1,132 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { usePage, Link } from '@inertiajs/react';
+import Layout from '../../Components/Layout';
 
-export default function Educativo() {
-    const { kpis, promedios_por_seccion, aprobados_por_trimestre, distribucion_notas, umbral } = usePage().props;
-
-    const BarraProgreso = ({ valor, max = 10, color = '#2563eb' }) => (
-        <div style={{ width: '100%', backgroundColor: '#e5e7eb', borderRadius: '9999px', height: '8px' }}>
-            <div style={{ width: `${Math.min((valor / max) * 100, 100)}%`, backgroundColor: color, height: '8px', borderRadius: '9999px', transition: 'width 0.5s' }} />
+const KPI = ({ label, valor, sub, color, icon, href }) => {
+    const card = (
+        <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.25rem', boxShadow: '0 1px 4px rgba(0,0,0,0.07)', borderTop: `4px solid ${color}`, cursor: href ? 'pointer' : 'default', transition: 'box-shadow 0.15s' }}
+            onMouseEnter={e => href && (e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.12)')}
+            onMouseLeave={e => href && (e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.07)')}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                    <p style={{ margin: '0 0 0.375rem', fontSize: '0.7rem', fontWeight: '700', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</p>
+                    <p style={{ margin: 0, fontSize: '2rem', fontWeight: '800', color }}>{valor}</p>
+                    {sub && <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', color: '#9ca3af' }}>{sub}</p>}
+                </div>
+                <span style={{ fontSize: '2rem', opacity: 0.25 }}>{icon}</span>
+            </div>
         </div>
     );
+    return href ? <Link href={href} style={{ textDecoration: 'none' }}>{card}</Link> : card;
+};
 
-    const colorNota = (n) => n >= 8 ? '#16a34a' : n >= 7 ? '#059669' : n >= 4 ? '#f59e0b' : '#dc2626';
+const BarraEstado = ({ label, valor, total, color }) => {
+    const pct = total > 0 ? Math.round((valor / total) * 100) : 0;
+    return (
+        <div style={{ marginBottom: '0.875rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                <span style={{ fontSize: '0.8125rem', color: '#374151' }}>{label}</span>
+                <span style={{ fontSize: '0.8125rem', fontWeight: '700', color }}>{valor} <span style={{ color: '#9ca3af', fontWeight: '400' }}>({pct}%)</span></span>
+            </div>
+            <div style={{ height: '6px', backgroundColor: '#f3f4f6', borderRadius: '9999px', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${pct}%`, backgroundColor: color, borderRadius: '9999px', transition: 'width 0.6s ease' }} />
+            </div>
+        </div>
+    );
+};
+
+export default function Educativo() {
+    const {
+        totalAlumnos, alumnosInscritos, alumnosEnAlerta,
+        sinAsistenciaHoy, promedioGeneral,
+        distribucionNotas, seccionesSinAsistencia,
+        periodos, periodosAbiertos,
+    } = usePage().props;
+
+    const hoy = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+    const colDist = {
+        promovido:  '#16a34a',
+        regular:    '#f59e0b',
+        en_proceso: '#dc2626',
+    };
 
     return (
-        <div style={{ minHeight: '100vh', backgroundColor: '#f3f4f6' }}>
-            <header style={{ backgroundColor: '#1f2937', color: 'white', padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>🎓 Gestión Escolar</h1>
-                    <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.875rem', opacity: 0.9 }}>Dashboard Educativo — KPIs de Dirección</p>
-                </div>
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                    <Link href="/dashboard" style={{ color: '#9ca3af', textDecoration: 'none', fontSize: '0.875rem' }}>Inicio</Link>
-                    <button onClick={() => router.post('/logout')} style={{ backgroundColor: '#ef4444', color: 'white', padding: '0.5rem 1rem', borderRadius: '0.375rem', border: 'none', cursor: 'pointer' }}>Cerrar sesión</button>
-                </div>
-            </header>
+        <Layout titulo="Dashboard Educativo">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '700', color: '#1f2937' }}>Panel de la Direccion</h2>
+                <span style={{ fontSize: '0.8125rem', color: '#9ca3af', textTransform: 'capitalize' }}>{hoy}</span>
+            </div>
 
-            <main style={{ maxWidth: '1280px', margin: '0 auto', padding: '2rem' }}>
-                {/* KPIs principales */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
-                    {[
-                        { label: 'Alumnos activos',      valor: kpis.total_alumnos,      icon: '👥', bg: '#dbeafe', color: '#1e40af' },
-                        { label: 'Inscriptos (ciclo actual)', valor: kpis.alumnos_inscritos, icon: '📋', bg: '#d1fae5', color: '#065f46' },
-                        { label: 'En alerta inasistencia', valor: kpis.alumnos_en_alerta, icon: '⚠️', bg: '#fef3c7', color: '#92400e' },
-                        { label: 'Secciones sin asistencia hoy', valor: kpis.sin_asistencia_hoy, icon: '📅', bg: '#fee2e2', color: '#991b1b' },
-                    ].map(k => (
-                        <div key={k.label} style={{ backgroundColor: 'white', borderRadius: '0.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', padding: '1.5rem', borderTop: `4px solid ${k.color}` }}>
-                            <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', fontWeight: '700', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{k.label}</p>
-                            <p style={{ margin: 0, fontSize: '2.25rem', fontWeight: 'bold', color: k.color }}>{k.icon} {k.valor}</p>
-                        </div>
-                    ))}
-                </div>
+            {/* KPIs principales */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+                <KPI label="Alumnos activos"      valor={totalAlumnos}       color="#3b82f6" icon="🎒" href="/alumnos" />
+                <KPI label="Inscriptos"            valor={alumnosInscritos}   color="#8b5cf6" icon="📋" href="/inscripciones"
+                    sub={`${totalAlumnos - alumnosInscritos} sin inscribir`} />
+                <KPI label="Alertas inasistencias" valor={alumnosEnAlerta}    color={alumnosEnAlerta > 0 ? '#dc2626' : '#16a34a'} icon="⚠️"
+                    sub={alumnosEnAlerta > 0 ? 'Superaron el umbral' : 'Sin alertas'} href="/asistencia-alumnos/dashboard" />
+                <KPI label="Secciones sin asist. hoy" valor={sinAsistenciaHoy} color={sinAsistenciaHoy > 0 ? '#f59e0b' : '#16a34a'} icon="📅"
+                    sub={sinAsistenciaHoy > 0 ? 'Pendientes de carga' : 'Todas registradas'} />
+                <KPI label="Promedio general"      valor={promedioGeneral ? Number(promedioGeneral).toFixed(1) : '—'}
+                    color="#0ea5e9" icon="📊"
+                    sub="Calificaciones numericas" />
+            </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
-                    {/* Promedios por sección */}
-                    <div style={{ backgroundColor: 'white', borderRadius: '0.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', padding: '1.5rem' }}>
-                        <h2 style={{ margin: '0 0 1.25rem', fontSize: '1rem', fontWeight: 'bold', color: '#1f2937' }}>📊 Promedio por Sección</h2>
-                        {promedios_por_seccion.length > 0 ? (
-                            <div style={{ display: 'grid', gap: '0.875rem' }}>
-                                {promedios_por_seccion.map((sec, i) => (
-                                    <div key={i}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                                            <span style={{ fontSize: '0.875rem', fontWeight: '500', color: '#374151' }}>{sec.seccion} — Turno {sec.turno}</span>
-                                            <span style={{ fontSize: '0.875rem', fontWeight: '700', color: colorNota(sec.promedio) }}>{sec.promedio}</span>
-                                        </div>
-                                        <BarraProgreso valor={sec.promedio} max={10} color={colorNota(sec.promedio)} />
-                                        <p style={{ margin: '0.2rem 0 0', fontSize: '0.7rem', color: '#9ca3af' }}>{sec.alumnos} alumnos</p>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>Sin datos de calificaciones todavía.</p>}
-                    </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
 
-                    {/* Aprobados por trimestre */}
-                    <div style={{ backgroundColor: 'white', borderRadius: '0.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', padding: '1.5rem' }}>
-                        <h2 style={{ margin: '0 0 1.25rem', fontSize: '1rem', fontWeight: 'bold', color: '#1f2937' }}>✅ % Aprobados por Trimestre</h2>
-                        {aprobados_por_trimestre.length > 0 ? (
-                            <div style={{ display: 'grid', gap: '1.25rem' }}>
-                                {aprobados_por_trimestre.map(t => (
-                                    <div key={t.trimestre}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
-                                            <span style={{ fontSize: '0.875rem', fontWeight: '600', color: '#374151' }}>{t.trimestre}° Trimestre</span>
-                                            <span style={{ fontSize: '0.875rem', fontWeight: '700', color: t.porcentaje >= 70 ? '#16a34a' : '#dc2626' }}>{t.porcentaje}%</span>
-                                        </div>
-                                        <BarraProgreso valor={t.porcentaje} max={100} color={t.porcentaje >= 70 ? '#16a34a' : '#f59e0b'} />
-                                        <p style={{ margin: '0.2rem 0 0', fontSize: '0.7rem', color: '#9ca3af' }}>{t.aprobados} de {t.total} boletines</p>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>Sin boletines generados todavía.</p>}
-                    </div>
+                {/* Distribucion de condicion */}
+                <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.5rem', boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <p style={{ margin: '0 0 1.25rem', fontWeight: '700', color: '#111827', fontSize: '0.9375rem' }}>Condicion academica</p>
+                    {distribucionNotas && Object.keys(distribucionNotas).length > 0 ? (
+                        Object.entries(distribucionNotas).map(([k, v]) => (
+                            <BarraEstado key={k} label={k.charAt(0).toUpperCase() + k.replace('_', ' ').slice(1)}
+                                valor={v} total={Object.values(distribucionNotas).reduce((a, b) => a + b, 0)}
+                                color={colDist[k] || '#6b7280'} />
+                        ))
+                    ) : (
+                        <p style={{ color: '#9ca3af', fontSize: '0.875rem' }}>Sin calificaciones registradas.</p>
+                    )}
                 </div>
 
-                {/* Distribución de notas */}
-                <div style={{ backgroundColor: 'white', borderRadius: '0.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', padding: '1.5rem' }}>
-                    <h2 style={{ margin: '0 0 1.25rem', fontSize: '1rem', fontWeight: 'bold', color: '#1f2937' }}>📈 Distribución de Calificaciones</h2>
-                    {distribucion_notas.length > 0 ? (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
-                            {distribucion_notas.map((d, i) => {
-                                const total = distribucion_notas.reduce((acc, n) => acc + n.cantidad, 0);
-                                const pct = total > 0 ? Math.round((d.cantidad / total) * 100) : 0;
-                                const colores = ['#dc2626', '#f59e0b', '#16a34a', '#2563eb'];
+                {/* Periodos del ciclo */}
+                <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', padding: '1.5rem', boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <p style={{ margin: '0 0 1.25rem', fontWeight: '700', color: '#111827', fontSize: '0.9375rem' }}>Periodos del ciclo activo</p>
+                    {periodos && Object.keys(periodos).length > 0 ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.625rem' }}>
+                            {Object.entries(periodos).map(([key, label]) => {
+                                const abierto = periodosAbiertos?.includes(key);
                                 return (
-                                    <div key={i} style={{ textAlign: 'center', padding: '1.25rem', backgroundColor: '#f8fafc', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
-                                        <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', fontWeight: '700', color: '#6b7280' }}>{d.rango}</p>
-                                        <p style={{ margin: '0 0 0.5rem', fontSize: '2rem', fontWeight: 'bold', color: colores[i] || '#374151' }}>{d.cantidad}</p>
-                                        <p style={{ margin: 0, fontSize: '0.875rem', color: '#9ca3af' }}>{pct}% del total</p>
+                                    <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: abierto ? '#f0fdf4' : '#f9fafb', borderRadius: '0.5rem', padding: '0.625rem 0.875rem', border: `1px solid ${abierto ? '#bbf7d0' : '#e5e7eb'}` }}>
+                                        <span style={{ fontSize: '0.8125rem', color: '#374151' }}>{label}</span>
+                                        <span style={{ fontSize: '0.7rem', fontWeight: '700', color: abierto ? '#16a34a' : '#9ca3af' }}>
+                                            {abierto ? 'Abierto' : 'Cerrado'}
+                                        </span>
                                     </div>
                                 );
                             })}
                         </div>
-                    ) : <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>Sin calificaciones registradas todavía.</p>}
+                    ) : (
+                        <p style={{ color: '#9ca3af', fontSize: '0.875rem' }}>No hay ciclo lectivo activo.</p>
+                    )}
+                    <Link href="/ciclos-lectivos" style={{ display: 'inline-block', marginTop: '1rem', fontSize: '0.8125rem', color: '#2563eb', textDecoration: 'none', fontWeight: '500' }}>Gestionar ciclos →</Link>
                 </div>
+            </div>
 
-                {/* Links rápidos */}
-                <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                    {[
-                        { href: '/asistencia-alumnos/dashboard', label: '📅 Asistencia de alumnos' },
-                        { href: '/inscripciones', label: '📋 Inscripciones' },
-                        { href: '/calificaciones', label: '📝 Calificaciones' },
-                        { href: '/boletines', label: '📊 Boletines' },
-                    ].map(l => (
-                        <Link key={l.href} href={l.href}
-                            style={{ backgroundColor: 'white', color: '#374151', padding: '0.625rem 1.25rem', borderRadius: '0.375rem', textDecoration: 'none', border: '1px solid #e5e7eb', fontWeight: '500', fontSize: '0.875rem' }}>
-                            {l.label}
-                        </Link>
-                    ))}
+            {/* Secciones sin asistencia */}
+            {seccionesSinAsistencia?.length > 0 && (
+                <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '0.75rem', padding: '1.25rem' }}>
+                    <p style={{ margin: '0 0 1rem', fontWeight: '700', color: '#92400e', fontSize: '0.9375rem' }}>
+                        ⚠️ Secciones sin asistencia registrada hoy
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        {seccionesSinAsistencia.map(s => (
+                            <Link key={s.id} href={`/asistencia-alumnos/crear?seccion_id=${s.id}`}
+                                style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '0.375rem 0.875rem', borderRadius: '0.5rem', textDecoration: 'none', fontSize: '0.8125rem', fontWeight: '600', border: '1px solid #fde68a' }}>
+                                {s.grado}° {s.division} — {s.turno}
+                            </Link>
+                        ))}
+                    </div>
                 </div>
-            </main>
-        </div>
+            )}
+        </Layout>
     );
 }

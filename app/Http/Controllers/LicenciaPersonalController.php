@@ -6,10 +6,13 @@ use App\Http\Requests\StoreLicenciaPersonalRequest;
 use App\Models\Auditoria;
 use App\Models\LicenciaPersonal;
 use App\Models\Personal;
+use App\Exports\LicenciaExport;
 use App\Services\EncriptacionService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
 
 class LicenciaPersonalController extends Controller
 {
@@ -21,6 +24,42 @@ class LicenciaPersonalController extends Controller
     {
         $this->authorize('viewAny', LicenciaPersonal::class);
 
+        $licencias = $this->consultaConFiltros($request)->paginate(15)->withQueryString();
+        $personal  = Personal::orderBy('apellido')->get(['id', 'nombre', 'apellido']);
+
+        return Inertia::render('Licencias/Index', [
+            'licencias'        => $licencias,
+            'personal'         => $personal,
+            'estadoFiltro'     => $request->estado,
+            'personalIdFiltro' => $request->personal_id,
+        ]);
+    }
+
+    // ── Exportar ────────────────────────────────────────────────────────────
+
+    public function exportarExcel(Request $request)
+    {
+        $this->authorize('viewAny', LicenciaPersonal::class);
+
+        $licencias = $this->consultaConFiltros($request)->get();
+
+        return Excel::download(new LicenciaExport($licencias), 'Licencias_' . now()->format('d-m-Y') . '.xlsx');
+    }
+
+    public function exportarPdf(Request $request)
+    {
+        $this->authorize('viewAny', LicenciaPersonal::class);
+
+        $licencias = $this->consultaConFiltros($request)->get();
+
+        $pdf = Pdf::loadView('pdf.licencias', ['licencias' => $licencias])
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('Licencias_' . now()->format('d-m-Y') . '.pdf');
+    }
+
+    private function consultaConFiltros(Request $request)
+    {
         $query = LicenciaPersonal::with(['personal', 'solicitadaPor', 'aprobadaPor'])
             ->orderByDesc('created_at');
 
@@ -31,15 +70,7 @@ class LicenciaPersonalController extends Controller
             $query->where('personal_id', $request->personal_id);
         }
 
-        $licencias = $query->paginate(15);
-        $personal  = Personal::orderBy('apellido')->get(['id', 'nombre', 'apellido']);
-
-        return Inertia::render('Licencias/Index', [
-            'licencias'        => $licencias,
-            'personal'         => $personal,
-            'estadoFiltro'     => $request->estado,
-            'personalIdFiltro' => $request->personal_id,
-        ]);
+        return $query;
     }
 
     public function create()

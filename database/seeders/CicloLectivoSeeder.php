@@ -17,7 +17,7 @@ class CicloLectivoSeeder extends Seeder
                 'fecha_inicio'  => "{$anioActual}-03-01",
                 'fecha_fin'     => "{$anioActual}-12-20",
                 'estado'        => 'activo',
-                'observaciones' => "Ciclo lectivo {$anioActual} — creado por seeder inicial.",
+                'observaciones' => "Ciclo lectivo {$anioActual} ",
             ]
         );
 

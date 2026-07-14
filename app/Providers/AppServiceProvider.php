@@ -2,41 +2,24 @@
 
 namespace App\Providers;
 
-use App\Models\Personal;
+use App\Models\CicloLectivo;
 use App\Models\Documento;
+use App\Models\Horario;
 use App\Models\LicenciaPersonal;
-use App\Policies\PersonalPolicy;
-use App\Policies\DocumentoPolicy;
-use App\Policies\LicenciaPersonalPolicy;
+use App\Models\Materia;
+use App\Models\Personal;
+use App\Models\Seccion;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Mapeo modelo → Policy.
-     * Laravel lo usa automáticamente para $this->authorize() en controllers
-     * y @can / @cannot en Blade/Inertia.
-     */
-    protected array $policies = [
-        Personal::class        => PersonalPolicy::class,
-        Documento::class       => DocumentoPolicy::class,
-        LicenciaPersonal::class => LicenciaPersonalPolicy::class,
-    ];
-
-    public function register(): void
-    {
-        //
-    }
+    public function register(): void {}
 
     public function boot(): void
     {
-        // Registrar policies
-        foreach ($this->policies as $model => $policy) {
-            Gate::policy($model, $policy);
-        }
-
-        // Gates simples para acciones que no dependen de un modelo específico
+        // ── Gates ─────────────────────────────────────────────────────────────
         Gate::define('ver-auditoria', function ($user) {
             return in_array($user->role?->nombre, ['DIRECTOR', 'ADMIN_TI']);
         });
@@ -52,5 +35,19 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('gestionar-documentos', function ($user) {
             return in_array($user->role?->nombre, ['DIRECTOR', 'SECRETARIO']);
         });
+
+        // ── Policies ──────────────────────────────────────────────────────────
+        Gate::policy(\App\Models\Personal::class,         \App\Policies\PersonalPolicy::class);
+        Gate::policy(\App\Models\Documento::class,        \App\Policies\DocumentoPolicy::class);
+        Gate::policy(\App\Models\LicenciaPersonal::class, \App\Policies\LicenciaPersonalPolicy::class);
+        Gate::policy(CicloLectivo::class,                 \App\Policies\CicloLectivoPolicy::class);
+        Gate::policy(Seccion::class,                      \App\Policies\SeccionPolicy::class);
+        Gate::policy(Materia::class,                       \App\Policies\MateriaPolicy::class);
+        Gate::policy(Horario::class,                      \App\Policies\HorarioPolicy::class);
+        Gate::policy(\App\Models\Feriado::class,           \App\Policies\FeriadoPolicy::class);
+
+        if ($this->app->environment('production')) {
+            URL::forceScheme('https');
+        }
     }
 }

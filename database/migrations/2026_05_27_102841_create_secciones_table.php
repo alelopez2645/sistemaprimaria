@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('secciones', function (Blueprint $table) {
             $table->id();
             $table->foreignId('ciclo_lectivo_id')->constrained('ciclos_lectivos')->onDelete('cascade');
-            $table->integer('grado'); // 1 a 6
+            $table->integer('grado'); // 1 a 7
             $table->string('division'); // A, B, C
             $table->enum('turno', ['mañana', 'tarde'])->default('mañana');
             $table->foreignId('docente_titular_id')->nullable()->constrained('personal')->onDelete('set null');

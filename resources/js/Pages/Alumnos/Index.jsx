@@ -1,226 +1,77 @@
-import { Link, usePage, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import Layout from '../../Components/Layout';
 
 export default function Index() {
     const { alumnos } = usePage().props;
 
-    const handleDelete = (id) => {
-        if (confirm('¿Estás seguro de que deseas eliminar este alumno?')) {
-            router.delete(`/alumnos/${id}`);
-        }
-    };
+    const eliminar = (id) => { if (confirm('Eliminar este alumno?')) router.delete(`/alumnos/${id}`); };
+
+    const th = { padding: '0.625rem 0.875rem', textAlign: 'left', fontSize: '0.75rem', fontWeight: '700', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em', backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb' };
+    const td = { padding: '0.75rem 0.875rem', fontSize: '0.875rem', borderBottom: '1px solid #f3f4f6' };
 
     return (
-        <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb' }}>
-            {/* Header */}
-            <header style={{
-                backgroundColor: '#1f2937',
-                color: 'white',
-                padding: '1.5rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-            }}>
-                <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: 0 }}>
-                        🎓 Gestión Escolar
-                    </h1>
-                    <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.875rem', opacity: 0.9 }}>
-                        Gestión de Alumnos
-                    </p>
-                </div>
-                <button
-                    onClick={() => router.post('/logout')}
-                    style={{
-                        backgroundColor: '#ef4444',
-                        color: 'white',
-                        padding: '0.5rem 1rem',
-                        borderRadius: '0.375rem',
-                        border: 'none',
-                        cursor: 'pointer',
-                    }}
-                >
-                    Cerrar sesión
-                </button>
-            </header>
+        <Layout titulo="Alumnos">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '700', color: '#1f2937' }}>Alumnos</h2>
+                <Link href="/alumnos/create" style={{ backgroundColor: '#2563eb', color: 'white', padding: '0.5rem 1.25rem', borderRadius: '0.5rem', textDecoration: 'none', fontWeight: '600', fontSize: '0.875rem' }}>+ Nuevo Alumno</Link>
+            </div>
 
-            {/* Navigation */}
-            <nav style={{
-                backgroundColor: '#f3f4f6',
-                padding: '1rem',
-                borderBottom: '1px solid #e5e7eb',
-            }}>
-                <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '2rem' }}>
-                    <Link href="/personal" style={{ color: '#3b82f6', textDecoration: 'none' }}>
-                        👥 Personal
-                    </Link>
-                    <Link href="/alumnos" style={{ color: '#1f2937', textDecoration: 'none', fontWeight: '600' }}>
-                        📚 Alumnos
-                    </Link>
-                    <Link href="/asistencia/dashboard" style={{ color: '#3b82f6', textDecoration: 'none' }}>
-                        ✓ Asistencia
-                    </Link>
-                </div>
-            </nav>
-
-            {/* Main Content */}
-            <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem' }}>
-                <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '2rem',
-                }}>
-                    <h2 style={{ fontSize: '1.875rem', fontWeight: 'bold', margin: 0, color: '#1f2937' }}>
-                        Alumnos de la Institución
-                    </h2>
-                    <Link
-                        href="/alumnos/create"
-                        style={{
-                            backgroundColor: '#3b82f6',
-                            color: 'white',
-                            padding: '0.5rem 1rem',
-                            borderRadius: '0.375rem',
-                            textDecoration: 'none',
-                            fontWeight: '500',
-                        }}
-                    >
-                        + Agregar Alumno
-                    </Link>
-                </div>
-
-                {/* Tabla */}
-                <div style={{
-                    backgroundColor: 'white',
-                    borderRadius: '0.5rem',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
-                    overflow: 'hidden',
-                }}>
-                    <table style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                    }}>
+            <div style={{ backgroundColor: 'white', borderRadius: '0.75rem', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+                <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
-                            <tr style={{ backgroundColor: '#f3f4f6', borderBottom: '1px solid #e5e7eb' }}>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Legajo
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Nombre
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    DNI
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Email
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'left', fontWeight: '600', color: '#374151' }}>
-                                    Tutores
-                                </th>
-                                <th style={{ padding: '1rem', textAlign: 'center', fontWeight: '600', color: '#374151' }}>
-                                    Acciones
-                                </th>
+                            <tr>
+                                {['Legajo', 'Alumno', 'DNI', 'Seccion', 'Tutores', 'Estado', 'Acciones'].map(h => <th key={h} style={th}>{h}</th>)}
                             </tr>
                         </thead>
                         <tbody>
-                            {alumnos.data.map((alumno) => (
-                                <tr
-                                    key={alumno.id}
-                                    style={{ borderBottom: '1px solid #e5e7eb' }}
-                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
-                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                                >
-                                    <td style={{ padding: '1rem', color: '#374151' }}>
-                                        <code style={{ fontSize: '0.875rem', backgroundColor: '#f3f4f6', padding: '0.25rem 0.5rem' }}>
-                                            {alumno.legajo}
-                                        </code>
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151', fontWeight: '500' }}>
-                                        {alumno.nombre} {alumno.apellido}
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151' }}>
-                                        {alumno.dni}
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151', fontSize: '0.875rem' }}>
-                                        {alumno.usuario.email}
-                                    </td>
-                                    <td style={{ padding: '1rem', color: '#374151' }}>
-                                        <span style={{
-                                            backgroundColor: '#f0fdf4',
-                                            color: '#166534',
-                                            padding: '0.25rem 0.75rem',
-                                            borderRadius: '0.25rem',
-                                            fontSize: '0.875rem',
-                                        }}>
-                                            {alumno.tutores.length} tutores
-                                        </span>
-                                    </td>
-                                    <td style={{ padding: '1rem', textAlign: 'center' }}>
-                                        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-                                            <Link
-                                                href={`/alumnos/${alumno.id}`}
-                                                style={{
-                                                    backgroundColor: '#3b82f6',
-                                                    color: 'white',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    textDecoration: 'none',
-                                                    fontSize: '0.875rem',
-                                                }}
-                                            >
-                                                Ver
-                                            </Link>
-                                            <Link
-                                                href={`/alumnos/${alumno.id}/edit`}
-                                                style={{
-                                                    backgroundColor: '#10b981',
-                                                    color: 'white',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    textDecoration: 'none',
-                                                    fontSize: '0.875rem',
-                                                }}
-                                            >
-                                                Editar
-                                            </Link>
-                                            <button
-                                                onClick={() => handleDelete(alumno.id)}
-                                                style={{
-                                                    backgroundColor: '#ef4444',
-                                                    color: 'white',
-                                                    padding: '0.25rem 0.75rem',
-                                                    borderRadius: '0.25rem',
-                                                    border: 'none',
-                                                    cursor: 'pointer',
-                                                    fontSize: '0.875rem',
-                                                }}
-                                            >
-                                                Eliminar
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                            {alumnos.data.map(a => {
+                                const inscripcion = a.inscripciones?.find(i => i.estado === 'activa');
+                                const tutorPpal   = a.tutores?.find(t => t.pivot?.es_responsable_principal);
+                                return (
+                                    <tr key={a.id}
+                                        onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f9fafb'}
+                                        onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+                                        <td style={td}><code style={{ fontSize: '0.75rem', backgroundColor: '#f3f4f6', padding: '0.125rem 0.375rem', borderRadius: '0.25rem' }}>{a.legajo}</code></td>
+                                        <td style={{ ...td, fontWeight: '600', color: '#111827' }}>{a.apellido}, {a.nombre}</td>
+                                        <td style={{ ...td, color: '#6b7280' }}>{a.dni}</td>
+                                        <td style={td}>
+                                            {inscripcion
+                                                ? <span style={{ backgroundColor: '#dbeafe', color: '#1e40af', padding: '0.2rem 0.5rem', borderRadius: '0.25rem', fontSize: '0.75rem', fontWeight: '600' }}>
+                                                    {inscripcion.seccion?.grado}° {inscripcion.seccion?.division} — {inscripcion.seccion?.turno}
+                                                  </span>
+                                                : <span style={{ color: '#d1d5db', fontSize: '0.75rem' }}>Sin inscripcion</span>}
+                                        </td>
+                                        <td style={{ ...td, color: '#6b7280', fontSize: '0.8125rem' }}>
+                                            {tutorPpal ? `${tutorPpal.apellido}, ${tutorPpal.nombre}` : '—'}
+                                        </td>
+                                        <td style={td}>
+                                            <span style={{ backgroundColor: a.activo ? '#dcfce7' : '#fee2e2', color: a.activo ? '#166534' : '#991b1b', padding: '0.2rem 0.5rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: '600' }}>
+                                                {a.activo ? 'Activo' : 'Inactivo'}
+                                            </span>
+                                        </td>
+                                        <td style={td}>
+                                            <div style={{ display: 'flex', gap: '0.375rem' }}>
+                                                <Link href={`/alumnos/${a.id}`}       style={{ backgroundColor: '#e0e7ff', color: '#3730a3', padding: '0.25rem 0.5rem', borderRadius: '0.25rem', textDecoration: 'none', fontSize: '0.75rem', fontWeight: '500' }}>Ver</Link>
+                                                <Link href={`/alumnos/${a.id}/edit`} style={{ backgroundColor: '#dcfce7', color: '#166534', padding: '0.25rem 0.5rem', borderRadius: '0.25rem', textDecoration: 'none', fontSize: '0.75rem', fontWeight: '500' }}>Editar</Link>
+                                                <button onClick={() => eliminar(a.id)} style={{ backgroundColor: '#fee2e2', color: '#dc2626', padding: '0.25rem 0.5rem', borderRadius: '0.25rem', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: '500' }}>Eliminar</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
-
-                    {alumnos.data.length === 0 && (
-                        <div style={{
-                            padding: '2rem',
-                            textAlign: 'center',
-                            color: '#6b7280',
-                        }}>
-                            <p>No hay alumnos registrados. <Link href="/alumnos/create">Crear uno</Link></p>
-                        </div>
-                    )}
                 </div>
-
-                {/* Paginación */}
-                {alumnos.links && (
-                    <div style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.875rem', color: '#6b7280' }}>
-                        {alumnos.to} de {alumnos.total} registros
+                {alumnos.data.length === 0 && (
+                    <div style={{ padding: '3rem', textAlign: 'center', color: '#9ca3af' }}>
+                        <p style={{ fontSize: '2rem', margin: '0 0 0.5rem' }}>🎒</p>
+                        <p style={{ margin: '0 0 1rem' }}>No hay alumnos registrados.</p>
+                        <Link href="/alumnos/create" style={{ backgroundColor: '#2563eb', color: 'white', padding: '0.5rem 1.25rem', borderRadius: '0.5rem', textDecoration: 'none', fontWeight: '600' }}>Agregar alumno</Link>
                     </div>
                 )}
-            </main>
-        </div>
+                <div style={{ padding: '0.875rem 1rem', borderTop: '1px solid #e5e7eb', fontSize: '0.75rem', color: '#9ca3af', textAlign: 'right' }}>{alumnos.to} de {alumnos.total} alumnos</div>
+            </div>
+        </Layout>
     );
 }

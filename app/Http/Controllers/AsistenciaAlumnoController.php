@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Alumno;
 use App\Models\AsistenciaAlumno;
 use App\Models\Auditoria;
+use App\Models\Comunicado;
+use App\Models\FcmToken;
 use App\Models\Inscripcion;
 use App\Models\Notificacion;
 use App\Models\Seccion;
 use App\Models\User;
+use App\Jobs\EnviarPushJob;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class AsistenciaAlumnoController extends Controller
@@ -27,18 +33,17 @@ class AsistenciaAlumnoController extends Controller
                     ->count();
 
                 return [
-                    'id'          => $sec->id,
-                    'grado'       => $sec->grado,
-                    'division'    => $sec->division,
-                    'turno'       => $sec->turno,
-                    'total'       => $total,
-                    'cargados'    => $cargados,
-                    'completo'    => $total > 0 && $cargados >= $total,
+                    'id'       => $sec->id,
+                    'grado'    => $sec->grado,
+                    'division' => $sec->division,
+                    'turno'    => $sec->turno,
+                    'total'    => $total,
+                    'cargados' => $cargados,
+                    'completo' => $total > 0 && $cargados >= $total,
                 ];
             });
 
-        // Alertas pendientes: alumnos que superaron el umbral
-        $umbral = DB::table('configuracion_asistencia')->first()->umbral_porcentaje ?? 10;
+        $umbral  = DB::table('configuracion_asistencia')->first()->umbral_porcentaje ?? 10;
         $alertas = $this->alumnosEnUmbral($umbral);
 
         return Inertia::render('AsistenciaAlumnos/Dashboard', [
@@ -49,7 +54,7 @@ class AsistenciaAlumnoController extends Controller
         ]);
     }
 
-    /** Formulario de carga de asistencia para una sección y fecha */
+    /** Formulario de carga para una sección y fecha */
     public function create(Request $request)
     {
         $seccionId = $request->seccion_id;
@@ -66,7 +71,6 @@ class AsistenciaAlumnoController extends Controller
                 ->with('alumno')
                 ->get();
 
-            // Cargar registros ya existentes para esa fecha
             $yaRegistrados = AsistenciaAlumno::where('seccion_id', $seccionId)
                 ->whereDate('fecha', $fecha)
                 ->pluck('estado', 'alumno_id');
@@ -83,7 +87,7 @@ class AsistenciaAlumnoController extends Controller
         return Inertia::render('AsistenciaAlumnos/Create', [
             'secciones'  => $secciones,
             'alumnos'    => $alumnos,
-            'seccion_id' => $seccionId ? (int)$seccionId : null,
+            'seccion_id' => $seccionId ? (int) $seccionId : null,
             'fecha'      => $fecha,
         ]);
     }
@@ -92,11 +96,11 @@ class AsistenciaAlumnoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'seccion_id'           => 'required|exists:secciones,id',
-            'fecha'                => 'required|date|before_or_equal:today',
-            'asistencias'          => 'required|array|min:1',
-            'asistencias.*.alumno_id' => 'required|exists:alumnos,id',
-            'asistencias.*.estado'    => 'required|in:presente,ausente_injustificado,ausente_justificado,tardanza',
+            'seccion_id'                  => 'required|exists:secciones,id',
+            'fecha'                       => 'required|date|before_or_equal:today',
+            'asistencias'                 => 'required|array|min:1',
+            'asistencias.*.alumno_id'     => 'required|exists:alumnos,id',
+            'asistencias.*.estado'        => 'required|in:presente,ausente_injustificado,ausente_justificado,tardanza',
             'asistencias.*.observaciones' => 'nullable|string|max:255',
         ]);
 
@@ -118,7 +122,6 @@ class AsistenciaAlumnoController extends Controller
                     ]
                 );
 
-                // Verificar umbral para ausentes
                 if (in_array($a['estado'], ['ausente_injustificado', 'ausente_justificado'])) {
                     $porcentaje = AsistenciaAlumno::porcentajeInasistencias(
                         $a['alumno_id'],
@@ -126,16 +129,31 @@ class AsistenciaAlumnoController extends Controller
                     );
 
                     if ($porcentaje >= $umbral) {
-                        $this->emitirAlertaInasistencia(
-                            $a['alumno_id'],
-                            $request->seccion_id,
-                            $porcentaje,
-                            $porcentaje >= $critico
-                        );
+                        try {
+                            $this->emitirAlertaInasistencia(
+                                $a['alumno_id'],
+                                $request->seccion_id,
+                                $porcentaje,
+                                $porcentaje >= $critico
+                            );
+                        } catch (\Throwable $e) {
+                            Log::warning('Alerta inasistencia staff: ' . $e->getMessage());
+                        }
                     }
                 }
             }
         });
+
+        // ── NUEVO: notificar tutores por portal + push ─────────────────────────
+        try {
+            $this->notificarTutoresPorAusencias(
+                (int) $request->seccion_id,
+                $request->fecha,
+                $request->asistencias
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Notif. tutores ausencia: ' . $e->getMessage());
+        }
 
         Auditoria::registrar('asistencia_alumnos', 'registrar', $request->seccion_id, null, [
             'seccion_id' => $request->seccion_id,
@@ -150,7 +168,7 @@ class AsistenciaAlumnoController extends Controller
     /** Vista de reporte por alumno */
     public function reportePorAlumno(Request $request, $alumnoId)
     {
-        $alumno = \App\Models\Alumno::with('inscripciones.seccion.cicloLectivo')->findOrFail($alumnoId);
+        $alumno = Alumno::with('inscripciones.seccion.cicloLectivo')->findOrFail($alumnoId);
 
         $seccionId = $request->seccion_id ?? $alumno->inscripciones->first()?->seccion_id;
 
@@ -164,10 +182,10 @@ class AsistenciaAlumnoController extends Controller
             : 0;
 
         $resumen = [
-            'presente'              => $asistencias->where('estado', 'presente')->count(),
-            'ausente_injustificado' => $asistencias->where('estado', 'ausente_injustificado')->count(),
-            'ausente_justificado'   => $asistencias->where('estado', 'ausente_justificado')->count(),
-            'tardanza'              => $asistencias->where('estado', 'tardanza')->count(),
+            'presente'                 => $asistencias->where('estado', 'presente')->count(),
+            'ausente_injustificado'    => $asistencias->where('estado', 'ausente_injustificado')->count(),
+            'ausente_justificado'      => $asistencias->where('estado', 'ausente_justificado')->count(),
+            'tardanza'                 => $asistencias->where('estado', 'tardanza')->count(),
             'porcentaje_inasistencias' => $porcentaje,
         ];
 
@@ -179,11 +197,10 @@ class AsistenciaAlumnoController extends Controller
         ]);
     }
 
-    /** Listar todos los registros (vista admin) */
+    /** Listar todos los registros */
     public function index(Request $request)
     {
-        $query = AsistenciaAlumno::with(['alumno', 'seccion'])
-            ->orderByDesc('fecha');
+        $query = AsistenciaAlumno::with(['alumno', 'seccion'])->orderByDesc('fecha');
 
         if ($request->filled('seccion_id')) $query->where('seccion_id', $request->seccion_id);
         if ($request->filled('fecha'))      $query->whereDate('fecha', $request->fecha);
@@ -200,7 +217,90 @@ class AsistenciaAlumnoController extends Controller
         ]);
     }
 
-    // ── Privados ────────────────────────────────────────────────
+    // ── Privados ───────────────────────────────────────────────────────────────
+
+    /**
+     * Crea UN comunicado por sección/fecha con el listado de ausentes
+     * y despacha push notifications a los tutores de esos alumnos.
+     */
+    private function notificarTutoresPorAusencias(int $seccionId, string $fecha, array $asistencias): void
+    {
+        $ausentes = collect($asistencias)
+            ->filter(fn($a) => in_array($a['estado'], ['ausente_injustificado', 'ausente_justificado']));
+
+        if ($ausentes->isEmpty()) return;
+
+        // ── Cargar datos de los alumnos ausentes ──────────────────────────────
+        $alumnosMap = Alumno::whereIn('id', $ausentes->pluck('alumno_id'))
+            ->get()
+            ->keyBy('id');
+
+        $fechaFormateada = Carbon::parse($fecha)->locale('es_AR')->translatedFormat('l d \\de F \\de Y');
+        $seccion         = Seccion::find($seccionId);
+        $seccionLabel    = $seccion ? "{$seccion->grado}° {$seccion->division} – {$seccion->turno}" : "Sección #{$seccionId}";
+
+        // ── Construir cuerpo del comunicado ───────────────────────────────────
+        $lineas = $ausentes->map(function ($a) use ($alumnosMap) {
+            $alumno = $alumnosMap[$a['alumno_id']] ?? null;
+            if (! $alumno) return null;
+            $sufijo = $a['estado'] === 'ausente_justificado' ? ' (justificado)' : '';
+            return "• {$alumno->apellido}, {$alumno->nombre}{$sufijo}";
+        })->filter()->join("\n");
+
+        $titulo = "Inasistencias del {$fechaFormateada}";
+        $cuerpo = "Se comunica que los siguientes alumnos de {$seccionLabel} no concurrieron el {$fechaFormateada}:\n\n{$lineas}\n\nAnte cualquier duda comuniquese con la institución.";
+
+        // ── Resolver autor_id (docente que registra, o titular de la sección) ─
+        $autorId = auth()->user()?->personal?->id
+            ?? $seccion?->docenteTitular?->id;
+
+        if (! $autorId) {
+            Log::info("notificarTutores: sin autor_id para seccion {$seccionId}, se omite comunicado.");
+            return;
+        }
+
+        // ── Crear o actualizar el comunicado del día para esta sección ─────────
+        $comunicado = Comunicado::updateOrCreate(
+            [
+                'seccion_id' => $seccionId,
+                'titulo'     => $titulo,          // título único por día por sección
+            ],
+            [
+                'autor_id'              => $autorId,
+                'cuerpo'                => $cuerpo,
+                'tipo'                  => 'aviso',
+                'alcance'               => 'seccion',
+                'requiere_confirmacion' => false,
+                'publicado_at'          => now(),
+            ]
+        );
+
+        // ── Despachar push a tutores de los alumnos ausentes ──────────────────
+        $alumnosIds = $ausentes->pluck('alumno_id')->toArray();
+
+        $tutorUserIds = DB::table('alumnos_tutores')
+            ->join('tutores', 'alumnos_tutores.tutor_id', '=', 'tutores.id')
+            ->whereIn('alumnos_tutores.alumno_id', $alumnosIds)
+            ->pluck('tutores.user_id')
+            ->unique()
+            ->toArray();
+
+        if (! empty($tutorUserIds)) {
+            $tokens = FcmToken::whereIn('user_id', $tutorUserIds)
+                ->where('activo', true)
+                ->pluck('token')
+                ->toArray();
+
+            if (! empty($tokens)) {
+                EnviarPushJob::dispatch(
+                    $tokens,
+                    "📋 {$seccionLabel}: inasistencias registradas",
+                    "{$ausentes->count()} alumno(s) ausente(s) el {$fechaFormateada}.",
+                    ['comunicado_id' => (string) $comunicado->id, 'tipo' => 'ausencia']
+                );
+            }
+        }
+    }
 
     private function alumnosEnUmbral(int $umbral): array
     {
@@ -230,13 +330,12 @@ class AsistenciaAlumnoController extends Controller
 
     private function emitirAlertaInasistencia(int $alumnoId, int $seccionId, float $porcentaje, bool $critico): void
     {
-        // Notificar a secretaría (usuarios con rol SECRETARIO o DIRECTOR)
         $receptores = User::whereHas('role', fn($q) =>
             $q->whereIn('nombre', ['SECRETARIO', 'DIRECTOR'])
         )->pluck('id');
 
         $tipo   = $critico ? 'urgente' : 'alerta';
-        $alumno = \App\Models\Alumno::find($alumnoId);
+        $alumno = Alumno::find($alumnoId);
 
         Notificacion::enviar(
             $receptores->toArray(),

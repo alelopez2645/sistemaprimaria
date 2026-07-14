@@ -4,9 +4,11 @@ namespace App\Console\Commands;
 
 use App\Models\Auditoria;
 use App\Models\Backup;
+use App\Notifications\BackupFalloNotification;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 class RealizarBackup extends Command
@@ -30,8 +32,7 @@ class RealizarBackup extends Command
         ]);
 
         try {
-            $contenido = $this->obtenerContenidoBD();
-
+            $contenido        = $this->obtenerContenidoBD();
             $contenidoCifrado = Crypt::encryptString($contenido);
 
             Storage::disk('local')->put($ruta, $contenidoCifrado);
@@ -53,7 +54,9 @@ class RealizarBackup extends Command
                 'hash'    => $hash,
             ]);
 
-            $this->info("Backup completado: {$nombre} ({$tamaño} bytes)");
+            $this->info("✅ Backup completado: {$nombre} ({$tamaño} bytes)");
+            $this->info("   SHA-256: {$hash}");
+
             return self::SUCCESS;
 
         } catch (\Throwable $e) {
@@ -61,10 +64,17 @@ class RealizarBackup extends Command
                 'estado'        => 'fallido',
                 'detalle_error' => $e->getMessage(),
             ]);
-            $this->error('Backup fallido: ' . $e->getMessage());
+
+            $this->error('❌ Backup fallido: ' . $e->getMessage());
+
+            // Notificar al admin
+            $this->notificarFallo($e->getMessage());
+
             return self::FAILURE;
         }
     }
+
+    // ── Obtener contenido de la BD ────────────────────────────────────────────
 
     private function obtenerContenidoBD(): string
     {
@@ -80,29 +90,57 @@ class RealizarBackup extends Command
             return file_get_contents($dbPath);
         }
 
+        return $this->mysqlDump();
+    }
+
+    // ── mysqldump sin exponer la contraseña en ps aux ──────────────────────────
+
+    private function mysqlDump(): string
+    {
         $host     = config('database.connections.mysql.host');
         $port     = config('database.connections.mysql.port', 3306);
         $database = config('database.connections.mysql.database');
         $username = config('database.connections.mysql.username');
         $password = config('database.connections.mysql.password');
 
+        // ── CORRECCIÓN: usar MYSQL_PWD en lugar de --password en el comando ──
+        // Pasar el password como variable de entorno evita que aparezca en
+        // `ps aux` y en los logs del shell.
         $cmd = sprintf(
-            'mysqldump --host=%s --port=%s --user=%s --password=%s %s 2>&1',
+            'mysqldump --host=%s --port=%s --user=%s --single-transaction --quick %s 2>&1',
             escapeshellarg($host),
-            escapeshellarg($port),
+            escapeshellarg((string) $port),
             escapeshellarg($username),
-            escapeshellarg($password),
             escapeshellarg($database)
         );
 
-        $output = shell_exec($cmd);
+        // Escribir un archivo .my.cnf temporal con la contraseña
+        $cnfPath = tempnam(sys_get_temp_dir(), 'mysql_') . '.cnf';
+        file_put_contents($cnfPath, "[client]\npassword=" . $password . "\n");
+        chmod($cnfPath, 0600);
 
-        if ($output === null || str_contains($output, 'Error')) {
-            throw new \RuntimeException('mysqldump falló: ' . ($output ?? 'Sin salida'));
+        $cmdConCnf = sprintf(
+            'mysqldump --defaults-extra-file=%s --host=%s --port=%s --user=%s --single-transaction --quick %s 2>&1',
+            escapeshellarg($cnfPath),
+            escapeshellarg($host),
+            escapeshellarg((string) $port),
+            escapeshellarg($username),
+            escapeshellarg($database)
+        );
+
+        $output = shell_exec($cmdConCnf);
+
+        // Borrar el archivo temporal inmediatamente
+        @unlink($cnfPath);
+
+        if ($output === null || str_starts_with(ltrim($output), 'mysqldump: Error') || str_contains($output, '[ERROR]')) {
+            throw new \RuntimeException('mysqldump falló: ' . ($output ?? 'Sin salida del proceso'));
         }
 
         return $output;
     }
+
+    // ── Fallback SQLite en memoria ────────────────────────────────────────────
 
     private function volcarSqliteEnMemoria(): string
     {
@@ -120,9 +158,29 @@ class RealizarBackup extends Command
                     ->implode(', ');
                 $sql .= "INSERT INTO {$nombre} VALUES ({$valores});\n";
             }
+
             $sql .= "\n";
         }
 
         return $sql;
+    }
+
+    // ── Notificar fallo ───────────────────────────────────────────────────────
+
+    private function notificarFallo(string $motivo): void
+    {
+        $adminEmail = config('app.admin_email');
+
+        if (! $adminEmail) {
+            $this->warn('APP_ADMIN_EMAIL no configurado — no se envió notificación de fallo.');
+            return;
+        }
+
+        try {
+            Notification::route('mail', $adminEmail)
+                ->notify(new BackupFalloNotification($motivo));
+        } catch (\Throwable $e) {
+            $this->warn("No se pudo enviar notificación de fallo: {$e->getMessage()}");
+        }
     }
 }

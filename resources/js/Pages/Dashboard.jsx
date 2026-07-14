@@ -126,6 +126,18 @@ export default function Dashboard() {
                         <Tarjeta href="/alumnos"        icono="🎒" color="#ec4899" titulo="Alumnos"        descripcion="Legajos de alumnos, datos personales y familiares." />
                         <Tarjeta href="/calificaciones" icono="📝" color="#f97316" titulo="Calificaciones" descripcion="Carga y consulta de notas por alumno y trimestre." />
                         <Tarjeta href="/boletines"      icono="📊" color="#84cc16" titulo="Boletines"      descripcion="Generación y visualización de boletines de calificaciones." />
+
+                        {(esAdmin || user.role?.nombre === 'SECRETARIO') && (
+                            <>
+                                <Tarjeta href="/secciones"       icono="🏫" color="#0ea5e9" titulo="Secciones"   descripcion="Alta, modificación y baja de secciones, de 1° a 7° grado." />
+                                <Tarjeta href="/horarios"        icono="⏰" color="#a855f7" titulo="Horarios"    descripcion="Agenda de clases: materia, docente, día y horario por sección." />
+                                <Tarjeta href="/materias"        icono="📚" color="#eab308" titulo="Materias"    descripcion="Alta y edición de las materias que se dictan en la escuela." />
+                                <Tarjeta href="/ciclos-lectivos" icono="🗓️" color="#14b8a6" titulo="Año Lectivo" descripcion="Selección, alta y cierre de ciclos lectivos y períodos." />
+                            </>
+                        )}
+                        {esDocente && (
+                            <Tarjeta href="/horarios/mi-horario" icono="⏰" color="#a855f7" titulo="Mi Horario" descripcion="Consultá tu horario semanal de clases." />
+                        )}
                     </Seccion>
                 )}
 
@@ -133,6 +145,18 @@ export default function Dashboard() {
                 {(esAdmin || user.role?.nombre === 'SECRETARIO') && (
                     <Seccion titulo="Portal de Familias">
                         <Tarjeta href="/portal-familias/dashboard" icono="🏠" color="#64748b" titulo="Portal de Familias" descripcion="Acceso al portal de consulta para tutores y familias." />
+                    </Seccion>
+                )}
+
+                {/* ETAPA 4 — Gamificación */}
+                {(esAdmin || user.role?.nombre === 'SECRETARIO') && (
+                    <Seccion titulo="Gamificación">
+                        <Tarjeta href="/juegos/panel-director" icono="🎮" color="#6366f1" titulo="Juegos" descripcion="Gestioná los juegos didácticos habilitados en cada sección de la escuela." />
+                    </Seccion>
+                )}
+                {esDocente && (
+                    <Seccion titulo="Gamificación">
+                        <Tarjeta href="/juegos/panel-docente" icono="🎮" color="#6366f1" titulo="Juegos" descripcion="Habilitá juegos didácticos para tu sección y consultá el progreso de tus alumnos." />
                     </Seccion>
                 )}
 

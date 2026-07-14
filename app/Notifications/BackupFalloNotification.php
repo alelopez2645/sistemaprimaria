@@ -3,26 +3,23 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Notificación enviada al Director y Administrador TI cuando
- * el backup automático falla o no se ejecuta en el horario previsto.
+ * Notifica al administrador cuando un backup falla.
  *
- * Referenciada en app/Console/Kernel.php → onFailure().
+ * CORRECCIÓN: el constructor ahora acepta un parámetro $motivo (string)
+ * para que pueda instanciarse tanto desde el Kernel (scheduler) como
+ * desde el comando RealizarBackup, sin errores de argumentos faltantes.
  */
-class BackupFalloNotification extends Notification implements ShouldQueue
+class BackupFalloNotification extends Notification
 {
     use Queueable;
 
     public function __construct(
-        private readonly string $motivo = 'Error desconocido',
-        private readonly string $fecha  = '',
-    ) {
-        $this->fecha = $fecha ?: now()->format('d/m/Y H:i');
-    }
+        private readonly string $motivo = 'Error desconocido'
+    ) {}
 
     public function via(object $notifiable): array
     {
@@ -32,13 +29,13 @@ class BackupFalloNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('⚠️ Fallo en backup automático — ' . config('app.name'))
-            ->greeting('Alerta del sistema')
-            ->line('El **backup automático** programado para las 02:00 hs **no se ejecutó correctamente**.')
-            ->line('**Fecha y hora del error:** ' . $this->fecha)
-            ->line('**Motivo:** ' . $this->motivo)
-            ->line('Por favor revisá el panel de seguridad y ejecutá un backup manual a la brevedad.')
-            ->action('Ir al panel de backup', url('/backup'))
-            ->line('Este es un mensaje automático generado por el sistema de gestión escolar.');
+            ->subject('[ALERTA] Fallo en backup automático — ' . config('app.name'))
+            ->error()
+            ->greeting('⚠️ El backup automático falló')
+            ->line('Se produjo un error durante la ejecución del backup programado:')
+            ->line('**' . $this->motivo . '**')
+            ->line('Verificá el panel de administración para más detalles.')
+            ->action('Ver panel de backup', url('/backup'))
+            ->line('Este mensaje es automático. No respondas este correo.');
     }
 }

@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use App\Models\Logro;
+use App\Models\ProgresoJuego;
 
 class Alumno extends Model
 {
@@ -57,4 +59,16 @@ class Alumno extends Model
     {
         return $this->hasMany(AsistenciaAlumno::class, 'alumno_id');
     }
+
+    public function logros(): BelongsToMany
+{
+    return $this->belongsToMany(Logro::class, 'alumnos_logros')
+        ->withPivot('fecha_obtencion')
+        ->withTimestamps();
+}
+
+public function progresoJuegos(): HasMany
+{
+    return $this->hasMany(ProgresoJuego::class, 'alumno_id');
+}
 }

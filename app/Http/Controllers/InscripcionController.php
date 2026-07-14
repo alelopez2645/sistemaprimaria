@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Alumno;
 use App\Models\Auditoria;
+use App\Models\Alumno;
 use App\Models\Inscripcion;
 use App\Models\Seccion;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class InscripcionController extends Controller
@@ -37,7 +38,7 @@ class InscripcionController extends Controller
 
     public function create()
     {
-        $alumnos  = Alumno::where('activo', true)->orderBy('apellido')->get(['id', 'nombre', 'apellido', 'legajo']);
+        $alumnos   = Alumno::where('activo', true)->orderBy('apellido')->get(['id', 'nombre', 'apellido', 'legajo']);
         $secciones = Seccion::with('cicloLectivo')
             ->whereHas('cicloLectivo', fn($q) => $q->where('estado', 'activo'))
             ->get();
@@ -57,7 +58,6 @@ class InscripcionController extends Controller
             'observaciones'     => 'nullable|string|max:500',
         ]);
 
-        // Verificar que no exista una inscripción activa en otra sección del mismo ciclo
         $seccion = Seccion::with('cicloLectivo')->find($validated['seccion_id']);
         $inscripcionActiva = Inscripcion::where('alumno_id', $validated['alumno_id'])
             ->where('estado', 'activa')
@@ -73,7 +73,6 @@ class InscripcionController extends Controller
         }
 
         $inscripcion = Inscripcion::create($validated + ['estado' => 'activa']);
-
         Auditoria::registrar('inscripciones', 'crear', $inscripcion->id, null, $inscripcion->toArray());
 
         return redirect('/inscripciones')->with('success', 'Inscripción registrada correctamente.');
@@ -82,9 +81,19 @@ class InscripcionController extends Controller
     public function destroy(Inscripcion $inscripcion)
     {
         $anterior = $inscripcion->toArray();
-        $inscripcion->update(['estado' => 'retirada']);
 
-        Auditoria::registrar('inscripciones', 'retirar', $inscripcion->id, $anterior, $inscripcion->fresh()->toArray());
+        // CORRECCIÓN: usar DB::table() directamente para evitar que $fillable
+        // o guards de Eloquent interfieran con el update del estado.
+        DB::table('inscripciones')
+            ->where('id', $inscripcion->id)
+            ->update([
+                'estado'     => 'retirada',
+                'updated_at' => now(),
+            ]);
+
+        // Recargar para auditoría
+        $inscripcion->refresh();
+        Auditoria::registrar('inscripciones', 'retirar', $inscripcion->id, $anterior, $inscripcion->toArray());
 
         return redirect('/inscripciones')->with('success', 'Inscripción retirada correctamente.');
     }

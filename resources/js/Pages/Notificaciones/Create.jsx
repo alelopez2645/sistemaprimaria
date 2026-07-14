@@ -1,18 +1,21 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 export default function Create() {
-    const { usuarios } = usePage().props;
-    const { errors } = usePage().props;
+    const { usuarios, puedeEnviarATodos, errors } = usePage().props;
 
     const [form, setForm] = useState({ receptor_id: '', titulo: '', mensaje: '', tipo: 'informacion' });
+    const [documento, setDocumento] = useState(null);
     const [enviando, setEnviando] = useState(false);
+    const inputArchivoRef = useRef(null);
 
     const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
     const handleSubmit = () => {
         setEnviando(true);
-        router.post('/notificaciones', form, { onFinish: () => setEnviando(false) });
+        const datos = { ...form };
+        if (documento) datos.documento = documento;
+        router.post('/notificaciones', datos, { forceFormData: true, onFinish: () => setEnviando(false) });
     };
 
     const inputStyle = { width: '100%', padding: '0.625rem', border: '1px solid #d1d5db', borderRadius: '0.375rem', fontSize: '0.875rem', boxSizing: 'border-box' };
@@ -41,14 +44,20 @@ export default function Create() {
                 <Link href="/notificaciones" style={{ color: '#2563eb', textDecoration: 'none', display: 'inline-block', marginBottom: '1.5rem' }}>← Volver a Notificaciones</Link>
 
                 <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '0.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-                    <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1f2937', marginBottom: '1.5rem', marginTop: 0 }}>Enviar Notificación Interna</h2>
+                    <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1f2937', marginBottom: '0.5rem', marginTop: 0 }}>Enviar Notificación Interna</h2>
+
+                    {!puedeEnviarATodos && (
+                        <p style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '0.625rem 0.875rem', borderRadius: '0.375rem', fontSize: '0.8125rem', marginBottom: '1.25rem' }}>
+                            Solo podés enviar notificaciones a Dirección o Secretaría.
+                        </p>
+                    )}
 
                     <div style={{ display: 'grid', gap: '1.25rem' }}>
                         <div>
                             <label style={labelStyle}>Destinatario *</label>
                             <select name="receptor_id" value={form.receptor_id} onChange={handleChange} style={inputStyle}>
                                 <option value="">— Seleccionar usuario —</option>
-                                {usuarios.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                {usuarios.map(u => <option key={u.id} value={u.id}>{u.name}{u.role ? ` (${u.role.nombre})` : ''}</option>)}
                             </select>
                             {errors.receptor_id && <p style={errorStyle}>{errors.receptor_id}</p>}
                         </div>
@@ -83,6 +92,13 @@ export default function Create() {
                             <textarea name="mensaje" value={form.mensaje} onChange={handleChange} rows={5}
                                 placeholder="Escribí el mensaje aquí..." style={{ ...inputStyle, resize: 'vertical' }} />
                             {errors.mensaje && <p style={errorStyle}>{errors.mensaje}</p>}
+                        </div>
+
+                        <div>
+                            <label style={labelStyle}>Adjuntar documentación (opcional)</label>
+                            <input ref={inputArchivoRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={e => setDocumento(e.target.files[0] || null)} style={inputStyle} />
+                            <p style={{ margin: '0.25rem 0 0', fontSize: '0.7rem', color: '#9ca3af' }}>PDF, JPG, PNG o WEBP — máximo 10MB.</p>
+                            {errors.documento && <p style={errorStyle}>{errors.documento}</p>}
                         </div>
 
                         <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
